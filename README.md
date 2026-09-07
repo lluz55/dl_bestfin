@@ -58,6 +58,105 @@ Rode dentro do `nix develop`:
 - **Rodar Android:** `flutter run -d emulator-5554` (após iniciar o emulador Android)
 - **Rodar Web:** `flutter run -d chrome`
 
+## Daemon de Sincronização (`syncd`)
+
+Para sincronização contínua sem abrir o app, `bestfin syncd` roda o mesmo
+`TuiSyncEngine` da TUI (live subscription Nostr, push com debounce e poll de
+1min) em modo headless — feito para um serviço `systemd` ou um módulo NixOS.
+O daemon não abre janela nem precisa de terminal.
+
+```bash
+bestfin syncd --key-file ~/.config/bestfin/sync.key    # texto plano
+BESTFIN_SYNC_KEYFILE=/run/secrets/bestfin-sync.key bestfin syncd   # via env
+```
+
+O **key-file** pode estar em texto plano **ou cifrado com SOPS** (YAML/JSON
+contendo `identity: BESTFIN:1:<hex>` ou um mnemônico BIP39 de 24 palavras) —
+o daemon detecta o formato e descriptografa in-process via `sops -d`,
+usando `SOPS_AGE_KEY_FILE` / `SOPS_AGE_KEY` (mesmo mecanismo do devShell e do
+sops-nix). O conteúdo descriptografado fica só em memória: nada é logado nem
+gravado no secure storage do app.
+
+Exit codes: `0` shutdown gracioso (SIGTERM/SIGINT), `1` erro de runtime,
+`2` uso inválido (sem chave). O logging é uma linha por evento, pronta para
+`journalctl -u bestfin-syncd`.
+
+### Subindo o `syncd` como serviço NixOS (via `sops-nix`)
+
+O `flake.nix` expõe `packages.bestfin` (mesmo binário da GUI/TUI), então dá
+para rodar `bestfin syncd` direto em um módulo NixOS sem precisar clonar o
+repositório. A identidade entra via SOPS — o `sops-nix` descriptografa o
+key-file a partir de `secrets.nix` e injeta no serviço.
+
+```nix
+# flake.nix do seu sistema
+inputs.bestfin.url = "github:<user>/bestfin";
+inputs.sops-nix.url = "github:Mic92/sops-nix";
+# (use um nixpkgs estável compatível com a versão que o bestfin fixa)
+
+# configuration.nix
+{ pkgs, inputs, ... }: {
+  imports = [ inputs.sops-nix.nixosModules.sops ];
+
+  sops.secrets.bestfin-sync-key = {
+    # key-file cifrado com SOPS — pode ser YAML/JSON contendo
+    # `identity: BESTFIN:1:<hex>` ou um mnemônico BIP39 de 24 palavras.
+    sopsFile = ./secrets/bestfin-sync.enc.yaml;
+    # Garante /run/secrets/bestfin-sync-key com permissões 0400 só para
+    # o usuário/grupo do serviço.
+    owner = "bestfin-syncd";
+    group = "bestfin-syncd";
+    mode = "0400";
+  };
+
+  nixpkgs.overlays = [
+    (final: prev: {
+      bestfin = inputs.bestfin.packages.${final.system}.bestfin;
+    })
+  ];
+
+  environment.systemPackages = [ pkgs.bestfin ];
+
+  users.users.bestfin-syncd = {
+    isSystemUser = true;
+    group = "bestfin-syncd";
+    home = "/var/lib/bestfin-syncd";
+    createHome = true;
+  };
+  users.groups.bestfin-syncd = { };
+
+  systemd.services.bestfin-syncd = {
+    description = "BestFin sync daemon (Nostr, serverless E2E)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+
+    serviceConfig = {
+      Type = "simple";
+      User = "bestfin-syncd";
+      Group = "bestfin-syncd";
+      ExecStart = "${pkgs.bestfin}/bin/bestfin syncd";
+      # Variável de ambiente lida pelo syncd (também aceito via
+      # --key-file, mas env mantém o unit limpo de caminhos do Nix store).
+      Environment = "BESTFIN_SYNC_KEYFILE=/run/secrets/bestfin-sync-key";
+      Restart = "on-failure";
+      RestartSec = "5s";
+      # Hardening padrão para serviço de sync — sem necessidade de rede
+      # privilegiada, sem acesso ao /home, journald captura toda a saída.
+      NoNewPrivileges = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      PrivateTmp = true;
+    };
+  };
+}
+```
+
+Depois de aplicar, o daemon roda como `bestfin-syncd.bestfin-syncd` com a
+chave em `/run/secrets/bestfin-sync-key` (efêmero, decifrada na boot pelo
+`sops-nix`), sincronizando continuamente contra os relays configurados.
+Logs em `journalctl -u bestfin-syncd -f`.
+
 ## Interface de Terminal (TUI)
 
 O mesmo binário `bestfin` também roda inteiro no terminal, sem abrir janela
