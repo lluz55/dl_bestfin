@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/core/database/app_database.dart';
+import 'package:bestfin/features/sync/data/services/e2e_crypto_service.dart';
 import 'package:bestfin/features/sync/data/services/nostr_sync_service.dart';
 import 'package:bestfin/features/sync/data/services/sync_service.dart';
 import 'package:bestfin/features/transactions/data/repositories/transaction_repository.dart';
@@ -84,6 +85,12 @@ Future<int> runCli(List<String> args) async {
       return _runSyncOnce(dbOverride: dbOverride, extra: phraseParts);
     case 'syncd':
       return _runSyncDaemon(dbOverride: dbOverride, extra: phraseParts);
+    case 'keygen':
+      if (phraseParts.isNotEmpty) {
+        stderr.writeln('keygen: este comando não aceita argumentos.');
+        return 2;
+      }
+      return _runKeygen();
     default:
       stderr.writeln('Comando desconhecido: $sub');
       _printHelp();
@@ -295,6 +302,12 @@ Future<int> _runSyncDaemon({
   return runSyncDaemon(db: _openDb(dbPath), keyFile: keyFile);
 }
 
+int _runKeygen() {
+  final identity = E2ECryptoService.generateIdentity();
+  stdout.writeln(E2ECryptoService.masterKeyToQrPayload(identity.masterKey));
+  return 0;
+}
+
 void _printHelp() {
   stdout.writeln('''
 BestFin — interface de terminal
@@ -307,6 +320,7 @@ Uso:
   bestfin sync [--db <caminho>]             Sincroniza uma vez e sai (scripts)
   bestfin syncd --key-file <path>           Daemon headless de sync (systemd);
                                             arquivo de chave plano ou SOPS-criptografado
+  bestfin keygen                            Gera uma identidade para syncd
   bestfin --help                            Mostra esta ajuda
 
 Áreas disponíveis em "bestfin tui <área>":

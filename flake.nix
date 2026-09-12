@@ -11,7 +11,13 @@
   };
 
   outputs = { self, nixpkgs, flake-utils, android-nixpkgs }:
-    flake-utils.lib.eachDefaultSystem (system:
+    {
+      nixosModules.bestfin-syncd = import ./nix/modules/bestfin-syncd.nix {
+        inherit self;
+      };
+      nixosModules.default = self.nixosModules.bestfin-syncd;
+    }
+    // flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs {
           inherit system;
@@ -164,9 +170,14 @@
           impureEnvVars = pkgs.lib.fetchers.proxyImpureEnvVars;
           outputHashAlgo = "sha256";
           outputHashMode = "recursive";
-          # Hash inicial placeholder — o primeiro `nix build` falha com o
-          # mismatch e reporta o hash real; substituir aqui e rebuildar.
-          outputHash = pkgs.lib.fakeSha256;
+          # O fixup padrão do stdenv reescreve shebangs para caminhos do
+          # /nix/store (por exemplo, ${pkgs.bash}). Uma FOD não pode manter
+          # referências a outros store paths, então preserve o cache Pub
+          # exatamente como foi baixado/extraído.
+          dontFixup = true;
+          # Hash do cache Pub produzido pelo pubspec.lock atual. Quando as
+          # dependências mudarem, atualize-o com o valor "got" do Nix.
+          outputHash = "sha256-tZ1AdlXjxCwxEf1FRtDyP5o9B50wU9+KUltQrWEofZM=";
           buildPhase = ''
             export HOME=$PWD
             export PUB_CACHE=$PWD/pub-cache
@@ -201,21 +212,29 @@
           ];
           buildInputs = linuxDesktopDeps ++ [ pkgs.sqlite ];
 
+          # O projeto raiz é Flutter, não CMake. O stdenv tentaria executar
+          # CMake automaticamente só porque ele está em nativeBuildInputs;
+          # os plugins nativos serão configurados pelo próprio Flutter.
+          dontConfigure = true;
+
           # Necessário para o CMake do plugin sqlcipher_flutter_libs achar o
           # OpenSSL estático (libcrypto.a) e para o linker achar gtk3/sqlite.
-          preConfigure = ''
-            export OPENSSL_ROOT_DIR="${opensslJoined}"
-            export PKG_CONFIG_PATH="${pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" linuxDesktopDeps}"
-          '';
           preBuild = ''
             export HOME=$PWD
-            export PUB_CACHE=${bestfinPubCache}
+            # Pub cria metadados como active_roots durante a resolução; o
+            # cache no store é somente leitura, portanto use uma cópia local.
+            cp -r ${bestfinPubCache} ./pub-cache
+            chmod -R u+w ./pub-cache
+            export PUB_CACHE=$PWD/pub-cache
+            export OPENSSL_ROOT_DIR="${opensslJoined}"
+            export PKG_CONFIG_PATH="${pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" linuxDesktopDeps}"
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath ([ pkgs.sqlite ] ++ linuxDesktopDeps)}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           '';
 
           buildPhase = ''
             runHook preBuild
-            flutter build linux --release --offline
+            flutter pub get --offline --no-example
+            flutter build linux --release --no-pub
             runHook postBuild
           '';
 
@@ -280,6 +299,46 @@
           fi
           BIN="$BUNDLE"
         '';
+
+        bestfinApp = {
+          type = "app";
+          program = "${pkgs.writeShellScriptBin "bestfin-app" ''
+            set -euo pipefail
+
+            # `keygen` não depende do Flutter, do banco ou de uma sessão
+            # gráfica. Intercepte-o antes de compilar/iniciar o embedder GTK,
+            # permitindo uso em SSH, systemd e outros ambientes headless.
+            if [ "''${1:-}" = "keygen" ]; then
+              if [ "$#" -ne 1 ]; then
+                echo "keygen: este comando não aceita argumentos." >&2
+                exit 2
+              fi
+              KEY="$(${pkgs.openssl}/bin/openssl rand -hex 32 | ${pkgs.coreutils}/bin/tr '[:lower:]' '[:upper:]')"
+              printf 'BESTFIN:1:%s\n' "$KEY"
+              exit 0
+            fi
+
+            ${ensureFreshBundleScript}
+            # path_provider_linux chama `xdg-user-dir` para resolver o
+            # diretório de documentos. Sem isso no PATH, lança
+            # MissingPlatformDirectoryException (app_database.dart:640). O
+            # helper app_paths.dart tem fallback para ~/Documents, mas é
+            # melhor deixar o XDG resolver quando possível.
+            export PATH="${pkgs.lib.makeBinPath [ pkgs.xdg-utils ]}:$PATH"
+            export XDG_DOCUMENTS_DIR="''${XDG_DOCUMENTS_DIR:-$HOME/Documents}"
+            mkdir -p "$XDG_DOCUMENTS_DIR"
+            # No compositor cosmic-comp (COSMIC desktop), o embedder GTK/Flutter
+            # do Linux estoura "Protocol error 2 (invalid_size) on wl_surface"
+            # ao criar a superfície nativa Wayland e a janela nunca aparece,
+            # sem nenhum erro do lado do Dart. cosmic-session já exporta
+            # GDK_BACKEND=wayland,x11 por padrão — GDK tenta "wayland"
+            # primeiro, e como o handshake inicial não falha (só o commit do
+            # wl_surface, depois), nunca cai para o fallback x11 da lista.
+            # Por isso é atribuição direta, não "''${GDK_BACKEND:-x11}".
+            export GDK_BACKEND=x11
+            exec "$BIN" "$@"
+          ''}/bin/bestfin-app";
+        };
       in {
         packages.bestfin = bestfinPackage;
         packages.default = bestfinPackage;
@@ -312,31 +371,10 @@
         #      nix run .#bestfin -- tui
         #      nix run .#bestfin -- --help
         #      nix run .#tui  (atalho para bestfin tui)
-        apps.bestfin = {
-          type = "app";
-          program = "${pkgs.writeShellScriptBin "bestfin-app" ''
-            set -euo pipefail
-            ${ensureFreshBundleScript}
-            # path_provider_linux chama `xdg-user-dir` para resolver o
-            # diretório de documentos. Sem isso no PATH, lança
-            # MissingPlatformDirectoryException (app_database.dart:640). O
-            # helper app_paths.dart tem fallback para ~/Documents, mas é
-            # melhor deixar o XDG resolver quando possível.
-            export PATH="${pkgs.lib.makeBinPath [ pkgs.xdg-utils ]}:$PATH"
-            export XDG_DOCUMENTS_DIR="''${XDG_DOCUMENTS_DIR:-$HOME/Documents}"
-            mkdir -p "$XDG_DOCUMENTS_DIR"
-            # No compositor cosmic-comp (COSMIC desktop), o embedder GTK/Flutter
-            # do Linux estoura "Protocol error 2 (invalid_size) on wl_surface"
-            # ao criar a superfície nativa Wayland e a janela nunca aparece,
-            # sem nenhum erro do lado do Dart. cosmic-session já exporta
-            # GDK_BACKEND=wayland,x11 por padrão — GDK tenta "wayland"
-            # primeiro, e como o handshake inicial não falha (só o commit do
-            # wl_surface, depois), nunca cai para o fallback x11 da lista.
-            # Por isso é atribuição direta, não "''${GDK_BACKEND:-x11}".
-            export GDK_BACKEND=x11
-            exec "$BIN" "$@"
-          ''}/bin/bestfin-app";
-        };
+        # `nix run .#` deve executar a CLI/GUI local; packages.default continua
+        # sendo o pacote reproduzível para consumo como flake input.
+        apps.default = bestfinApp;
+        apps.bestfin = bestfinApp;
 
         apps.tui = {
           type = "app";
