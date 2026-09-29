@@ -3,7 +3,7 @@ type: Task Index
 title: "BestFin — Índice de Tarefas"
 description: "Status e progresso de todas as tarefas do projeto. Consultar antes de iniciar qualquer implementação (Passo 3 do protocolo OKF)."
 tags: [bestfin, tasks, tracking]
-timestamp: 2026-09-05T00:00:00Z
+timestamp: 2026-09-23T20:18:51Z
 ---
 
 # Índice de Tarefas
@@ -76,6 +76,7 @@ timestamp: 2026-09-05T00:00:00Z
 | 59 | [Reconciliação de contas na TUI](59-tui-reconciliacao.md) | ✅ | 5/5 |
 | 60 | [Chat/insights do LLM on-device na TUI](60-tui-llm-chat.md) | ✅ | 4/4 |
 | 61 | [Daemon syncd headless com key-file via SOPS](61-syncd-sops-keyfile.md) | ✅ | 9/9 |
+| 62 | [Abstração System One e integração Jev](62-system-one-jev.md) | ✅ | 8/8 |
 | 80 | [Pareamento por QR entre Linux e Android](80-sync-qr-pairing-compat.md) | ✅ | 7/7 |
 
 **Observações:**

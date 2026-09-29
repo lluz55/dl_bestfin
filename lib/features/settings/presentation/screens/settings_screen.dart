@@ -38,6 +38,7 @@ import 'package:bestfin/features/accounts/domain/models/account.dart';
 import 'package:bestfin/features/dashboard/presentation/providers/home_widgets_provider.dart';
 import 'package:bestfin/features/dashboard/presentation/providers/shortcuts_provider.dart';
 import 'package:bestfin/features/sync/presentation/providers/sync_provider.dart';
+import 'package:bestfin/features/settings/presentation/widgets/system_one_settings_view.dart';
 
 final _androidNotificationsEnabledProvider = FutureProvider.autoDispose<bool>((
   ref,
@@ -59,6 +60,7 @@ enum _SettingsDetail {
   theme,
   defaultAccount,
   reminderLeadTime,
+  systemOne,
   backup,
 }
 
@@ -330,7 +332,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       backgroundColor: cs.surface,
       appBar: const AppPageAppBar(
         title: 'Configurações',
-        infoDescription: 'Personalize o BestFin: tema, moeda, segurança com biometria/PIN, perfil do usuário, preferências do app e muito mais.',
+        infoDescription:
+            'Personalize o BestFin: tema, moeda, segurança com biometria/PIN, perfil do usuário, preferências do app e muito mais.',
         infoFeatures: [
           'Tema claro/escuro e cores dinâmicas',
           'Moeda e formato regional',
@@ -531,6 +534,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
       _SettingsSection(
+        title: 'Inteligência artificial',
+        tiles: [
+          _SettingsTile(
+            icon: Icons.hub_outlined,
+            title: 'Decisões por IA',
+            subtitle: 'Jev ou backend System One compatível',
+            cs: cs,
+            tt: tt,
+            selected: splitView && _selectedDetail == _SettingsDetail.systemOne,
+            onTap: () => _openDetail(
+              splitView,
+              _SettingsDetail.systemOne,
+              () => _showSystemOneSheet(context),
+            ),
+          ),
+        ],
+      ),
+      _SettingsSection(
         title: 'Dados',
 
         tiles: [
@@ -629,13 +650,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
       _SettingsDetail.defaultAccount => const _DefaultAccountDetailPane(),
       _SettingsDetail.reminderLeadTime => const _ReminderLeadTimeDetailPane(),
+      _SettingsDetail.systemOne => const SystemOneSettingsView(),
       _SettingsDetail.backup => const BackupView(),
     };
 
-    return AnimatedDetailPanel(
-      keyValue: _selectedDetail,
-      child: content,
-    );
+    return AnimatedDetailPanel(keyValue: _selectedDetail, child: content);
   }
 
   String _themeSubtitle(ThemeState state) {
@@ -684,6 +703,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         );
       },
+    );
+  }
+
+  void _showSystemOneSheet(BuildContext context) {
+    showAdaptiveModal<void>(
+      context: context,
+      builder: (_) => const SystemOneSettingsView(),
     );
   }
 
@@ -1034,10 +1060,7 @@ class _AndroidNotificationPermissionTile extends ConsumerWidget {
 }
 
 class _SettingsSection extends StatelessWidget {
-  const _SettingsSection({
-    required this.title,
-    required this.tiles,
-  });
+  const _SettingsSection({required this.title, required this.tiles});
 
   final String title;
   final List<Widget> tiles;
@@ -1114,5 +1137,3 @@ class _SettingsTile extends StatelessWidget {
     );
   }
 }
-
-
