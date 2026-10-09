@@ -5,7 +5,7 @@ title: "TUI residente — sincronismo contínuo + gestão no mesmo modo"
 status: in_progress
 priority: high
 tags: [cli, tui, sync, nostr, qr, linux]
-timestamp: 2026-09-05T20:30:00Z
+timestamp: 2026-10-09T16:04:00Z
 ---
 
 # Tarefa 57 — TUI residente: sincronismo contínuo + gestão no mesmo modo
@@ -139,6 +139,9 @@ Complementam o modo residente:
       poll periódico roda, falha consecutiva agrupada, `dispose` cancela tudo
 - [x] `test/cli/cli_integration_test.dart` — estender: `sync` one-shot contra
       banco em memória (sem identidade → exit 1 com mensagem)
+- [x] Banco SQLite inválido retorna exit 1 com orientação de recuperação e
+      permanece byte a byte inalterado; comando Nix documentado como
+      `nix run .#tui`
 - [x] Teste do render de QR: dado payload conhecido, matriz de módulos
       determinística (golden em texto) e código de meios-blocos com largura
       par

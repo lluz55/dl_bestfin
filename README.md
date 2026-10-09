@@ -179,13 +179,18 @@ O mesmo binário `bestfin` também roda inteiro no terminal, sem abrir janela
 gráfica — útil para lançar despesas rápido, consultar relatórios por SSH ou
 gerar backups em script.
 
+Na raiz do projeto, use o app `tui` exposto pelo flake:
+
 ```bash
-bestfin tui                 # menu com todas as áreas do app (sync contínuo)
-bestfin tui metas           # abre direto numa área (aceita prefixo e sem acento)
-bestfin add "mercado 50 no cartão"   # lançamento por linguagem natural
-bestfin sync                # sincroniza uma vez e sai (para scripts/cron)
-bestfin --help              # lista as áreas e os atalhos
+nix run .#tui                       # menu com todas as áreas (sync contínuo)
+nix run .#tui -- metas              # abre direto numa área
+nix run .#bestfin -- add "mercado 50 no cartão"
+nix run .#bestfin -- sync           # sincroniza uma vez e sai
+nix run .#bestfin -- --help          # ajuda completa da CLI
 ```
+
+Para abrir a interface terminal, prefira `nix run .#tui`; não acrescente o
+subcomando `tui`, pois o atalho já o fornece.
 
 Todas as áreas da interface gráfica estão disponíveis: painel, transações
 (com sugestões do histórico, lote e split), contas (com reconciliação),

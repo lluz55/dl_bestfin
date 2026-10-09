@@ -244,15 +244,7 @@ Future<int> _runFullTui({
     }
   } on SqliteException catch (e) {
     Term.restore();
-    final msg = e.message.toLowerCase();
-    if (msg.contains('locked') || msg.contains('busy')) {
-      stderr.writeln(
-        'Banco está em uso por outro processo (app gráfico aberto?).\n'
-        'Feche o app e tente novamente.',
-      );
-    } else {
-      stderr.writeln('Erro no banco: ${e.message}');
-    }
+    _writeDatabaseError(e, dbPath);
     try {
       await db?.close();
     } catch (_) {}
@@ -352,12 +344,7 @@ Future<int> _runSyncOnce({
     await db.close();
     return 1;
   } on SqliteException catch (e) {
-    final msg = e.message.toLowerCase();
-    if (msg.contains('locked') || msg.contains('busy')) {
-      stderr.writeln('Banco em uso por outro processo (app gráfico aberto?).');
-    } else {
-      stderr.writeln('Erro no banco: ${e.message}');
-    }
+    _writeDatabaseError(e, dbPath);
     try {
       await db?.close();
     } catch (_) {}
@@ -698,6 +685,27 @@ Future<ParsedTransaction> _applySuggestions(
   );
 }
 
+void _writeDatabaseError(SqliteException error, String dbPath) {
+  final message = error.message.toLowerCase();
+  if (message.contains('locked') || message.contains('busy')) {
+    stderr.writeln(
+      'Banco está em uso por outro processo (app gráfico aberto?).\n'
+      'Feche o app e tente novamente.',
+    );
+    return;
+  }
+  if (message.contains('file is not a database')) {
+    stderr.writeln(
+      'O arquivo não é um banco SQLite válido: $dbPath\n'
+      'Ele pode estar corrompido ou incompleto. O BestFin não o alterou.\n'
+      'Preserve ou renomeie o arquivo e restaure um backup pelo app gráfico '
+      '(Restaurar de um backup), ou informe outro banco com --db <path>.',
+    );
+    return;
+  }
+  stderr.writeln('Erro no banco: ${error.message}');
+}
+
 AppDatabase _openDb(String dbPath) {
   final file = File(dbPath);
   // Garante diretório existe
@@ -896,15 +904,7 @@ Future<int> _runAddPhrase(String phrase, {String? dbOverride}) async {
     await db.close();
     return 0;
   } on SqliteException catch (e) {
-    if (e.message.contains('database is locked') ||
-        e.message.contains('busy')) {
-      stderr.writeln(
-        'Banco está em uso por outro processo (app gráfico aberto?).\n'
-        'Feche o app e tente novamente, ou aguarde alguns segundos.',
-      );
-    } else {
-      stderr.writeln('Erro no banco: $e');
-    }
+    _writeDatabaseError(e, dbPath);
     try {
       await db?.close();
     } catch (_) {}

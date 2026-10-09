@@ -3,14 +3,17 @@ type: Feature
 title: TUI/CLI — o app completo no terminal
 description: bestfin tui/add/sync — mesmas telas e camadas de domínio da GUI, ANSI puro sobre dart:io, sem Riverpod.
 tags: [cli, tui, terminal, linux, sync]
-timestamp: 2026-09-05T21:00:00Z
+timestamp: 2026-10-09T16:04:00Z
 ---
 
 ## Responsabilidade
 
-O mesmo binário Linux do app (`bestfin`) opera em modo terminal: `bestfin add`
-(lançamento rápido por linguagem natural), `bestfin tui` (o app inteiro no
-terminal) e `bestfin sync` (sync one-shot para scripts — ver
+O mesmo binário Linux do app (`bestfin`) opera em modo terminal. Pelo flake,
+a interface completa é iniciada com `nix run .#tui` (ou diretamente em uma
+área com `nix run .#tui -- <área>`); lançamento rápido e sync usam
+`nix run .#bestfin -- add ...` e `nix run .#bestfin -- sync`. Internamente,
+esses atalhos encaminham para `bestfin tui`, `bestfin add` e `bestfin sync`
+(sync one-shot para scripts — ver
 [[tasks/57-tui-modo-residente-sync-continuo]]). Nenhuma janela GTK é criada:
 o `main()` despacha subcomandos para `runCli` **antes** de
 `WidgetsFlutterBinding`/`runApp`, e o `exit(0)` final impede o primeiro frame

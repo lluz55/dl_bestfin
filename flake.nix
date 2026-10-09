@@ -400,6 +400,10 @@
             # O build (pub get + flutter build) escreve em stdout e sujaria
             # quem canaliza a saída da CLI (ex.: `bestfin keygen > sync.nsec`
             # capturava "Resolving dependencies..."). Manda tudo p/ stderr.
+            # O CMake grava RUNPATHs absolutos do ambiente Nix. Reutilizar a
+            # árvore intermediária após uma atualização do flake pode fazer o
+            # cmake_install falhar ao trocar um RUNPATH que já não coincide.
+            rm -rf build/linux/x64/release
             ${flutterBuildEnv}/bin/flutter-build build linux --release 1>&2
           fi
           BIN="$BUNDLE"
@@ -489,7 +493,8 @@
 
         # BestFin CLI/TUI — mesmo binário da GUI, mas em modo CLI (sem janela)
         # Uso: nix run .#bestfin -- add "mercado 50"
-        #      nix run .#bestfin -- tui
+        #      nix run .#tui
+        #      nix run .#tui -- metas
         #      nix run .#bestfin -- --help
         #      nix run .#tui  (atalho para bestfin tui)
         # `nix run .#` deve executar a CLI/GUI local; packages.default continua
