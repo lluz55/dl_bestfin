@@ -3,7 +3,7 @@ type: Feature
 title: LLM On-device
 description: Motor llama.cpp integrado ao app para chat, insights, narrativas e categorização — sem dados na nuvem.
 tags: [llm, ia, on-device, llama.cpp, chat, insights]
-timestamp: 2026-06-29T00:00:00Z
+timestamp: 2026-09-23T20:18:51Z
 ---
 
 ## Responsabilidade
@@ -46,6 +46,21 @@ Definidos em `lib/features/llm/domain/models/ai_model_type.dart`:
 | Funcionalidade | Arquivo / Task |
 |---|---|
 | Entrada por linguagem natural (CLI/TUI) | `lib/cli/` — Task 55 (`bestfin add "frase"`) — parser heurístico + refinamento opcional via LLM (`:8087`) |
+| Decisões tipadas System One | `lib/core/intelligence/` + `system_one_transaction_refiner.dart` — Task 62; Jev remoto ou endpoint Laya/Von compatível |
+
+## System One / Jev (Task 62)
+
+O contrato `SystemOneClient` abstrai perguntas `choice`, `score` e `noul` do
+fornecedor. `HttpSystemOneClient` consome `POST /v1/systemone`. Na GUI,
+endpoint/modelo são informados em Configurações, um switch ativa/desativa o
+uso sem apagar a credencial, e a chave entra em tempo de execução, ficando em
+`flutter_secure_storage`; CLI recebe configuração temporária pelo ambiente do
+processo e aceita `BESTFIN_SYSTEM_ONE_ENABLED=0`. URL e modelo customizados
+permitem Laya, Von ou outro backend compatível.
+
+No `bestfin add`, System One só refina tipo e categoria com confiança mínima de
+0,65. Valor, contas, confirmação, double-entry e persistência seguem
+inteiramente determinísticos. Falha remota nunca bloqueia lançamento.
 
 ## Funcionalidades Planejadas (Task 25 — pendentes)
 

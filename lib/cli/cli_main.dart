@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/core/database/app_database.dart';
+import 'package:bestfin/core/intelligence/data/system_one_config.dart';
 import 'package:bestfin/features/sync/data/services/e2e_crypto_service.dart';
 import 'package:bestfin/features/sync/data/services/nostr_sync_service.dart';
 import 'package:bestfin/features/sync/data/services/sync_service.dart';
@@ -19,6 +20,7 @@ import 'package:bestfin/cli/llm_bridge.dart';
 import 'package:bestfin/cli/nl_parser.dart';
 import 'package:bestfin/cli/parse_result.dart';
 import 'package:bestfin/cli/sync_daemon.dart';
+import 'package:bestfin/cli/system_one_transaction_refiner.dart';
 import 'package:bestfin/cli/tui/context.dart';
 import 'package:bestfin/cli/tui/term.dart';
 import 'package:bestfin/cli/tui/tui_app.dart';
@@ -358,7 +360,8 @@ Uso:
   bestfin add  (sem frase abre o assistente TUI)
 
 A frase é analisada por um parser heurístico local (valor, tipo, conta, categoria).
-Se o LLM on-device estiver pronto (llama-server em :8087), ele refina a extração.
+Se um backend System One estiver configurado, ele refina tipo e categoria.
+Caso contrário, o LLM on-device em :8087 pode refinar a extração.
 Campos de baixa confiança são confirmados na TUI antes de salvar.
 
 Exemplos:
@@ -505,15 +508,32 @@ Future<int> _runAddPhrase(String phrase, {String? dbOverride}) async {
     final parser = NlParser(accounts: accounts, categories: categories);
     var parsed = parser.parse(phrase);
 
-    // Refinamento opcional via LLM (só se ready)
-    final llm = LlmBridge();
-    final refined = await llm.refine(
-      parsed,
-      phrase,
-      accountNames: accounts.map((a) => a.name).toList(),
-      categoryNames: categories.map((c) => c.name).toList(),
-    );
-    if (refined != null) parsed = refined;
+    // Refinamento opcional via contrato System One. Jev é o padrão quando
+    // TYPESAFE_API_KEY existe; URL/model customizados aceitam Laya, Von ou
+    // outro backend compatível. Nenhum segredo é persistido ou logado.
+    final systemOneConfig = SystemOneConfig.fromEnvironment();
+    if (systemOneConfig != null) {
+      final client = systemOneConfig.createClient();
+      try {
+        final refined = await SystemOneTransactionRefiner(
+          client: client,
+          model: systemOneConfig.model,
+        ).refine(parsed, phrase, categories: categories);
+        if (refined != null) parsed = refined;
+      } finally {
+        client.close();
+      }
+    } else {
+      // Fallback local legado: só consulta llama-server se já estiver pronto.
+      final llm = LlmBridge();
+      final refined = await llm.refine(
+        parsed,
+        phrase,
+        accountNames: accounts.map((a) => a.name).toList(),
+        categoryNames: categories.map((c) => c.name).toList(),
+      );
+      if (refined != null) parsed = refined;
+    }
 
     // Segunda passada: recomendador estatístico (task 58) quando o parser
     // deixou conta/categoria nulas ou de baixa confiança.
