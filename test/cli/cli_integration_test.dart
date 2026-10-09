@@ -97,6 +97,29 @@ void main() {
     },
   );
 
+  test('TUI rejeita banco SQLite inválido sem modificá-lo', () async {
+    final tmp = Directory.systemTemp.createTempSync('bestfin_invalid_db_test');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final dbFile = File('${tmp.path}/bestfin.sqlite');
+    dbFile.writeAsBytesSync(<int>[
+      ...('SQLite format 3\u0000').codeUnits,
+      0,
+      1,
+      2,
+      3,
+    ]);
+    final before = dbFile.readAsBytesSync();
+
+    final code = await runCli(['tui', '--db', dbFile.path]);
+
+    expect(code, 1);
+    expect(
+      dbFile.readAsBytesSync(),
+      before,
+      reason: 'um banco inválido deve ser preservado para recuperação',
+    );
+  });
+
   test('`bestfin sync` com banco inexistente sai com 1', () async {
     final code = await runCli([
       'sync',
