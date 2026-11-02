@@ -172,7 +172,10 @@ class ReminderScheduler {
     await _db.scheduledRemindersDao.deleteByTransactionId(row.transactionId);
   }
 
-  int _deriveId(String transactionId) => transactionId.hashCode & 0x7fffffff;
+  // Faixa 0x00000000–0x3fffffff (30 bits) — disjunta da faixa reservada aos
+  // lembretes de prioridades de compra (0x40000000–0x7fffffff).
+  int _deriveId(String transactionId) =>
+      transactionId.hashCode & 0x3fffffff;
 
   String _titleFor(Transaction tx) {
     return tx.type == 'transfer'

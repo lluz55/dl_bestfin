@@ -29,6 +29,9 @@ import 'package:bestfin/core/database/database_provider.dart';
 import 'package:bestfin/core/notifications/notification_service.dart';
 import 'package:bestfin/core/notifications/reminder_provider.dart';
 import 'package:bestfin/core/notifications/reminder_scheduler.dart';
+import 'package:bestfin/core/notifications/priority_reminder_provider.dart';
+import 'package:bestfin/core/notifications/priority_reminder_scheduler.dart';
+import 'package:bestfin/features/priorities/presentation/providers/priorities_provider.dart';
 import 'package:bestfin/features/security/presentation/providers/security_provider.dart';
 import 'package:bestfin/features/security/presentation/widgets/lock_overlay.dart';
 import 'package:bestfin/features/sync/presentation/providers/sync_provider.dart';
@@ -162,6 +165,7 @@ void main(List<String> args) async {
       prefs.getInt(kReminderLeadTimeDaysKey) ?? ReminderLeadTime.oneDay.days;
   initialUserName = prefs.getString(kUserNameKey);
   initialUserPhotoPath = prefs.getString(kUserPhotoPathKey);
+  await loadPriorityPreferences();
   runApp(const ProviderScope(child: BestFinApp()));
 }
 
@@ -210,6 +214,7 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
       await notificationsReady;
       if (!mounted) return;
       unawaited(ref.read(reminderReconcileProvider.future));
+      unawaited(ref.read(priorityReminderReconcileProvider.future));
       unawaited(ref.read(gamificationServiceProvider).onAppStarted());
       unawaited(_startSync());
       // Arquivos recebidos por "Compartilhar para o BestFin" (Android).
@@ -227,6 +232,11 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
       unawaited(
         ReminderScheduler(ref.read(databaseProvider)).fireDueReminders(),
       );
+      unawaited(
+        PriorityReminderScheduler(
+          ref.read(databaseProvider),
+        ).fireDue(),
+      );
     });
 
     _notificationTapSubscription = notificationTapController.stream.listen(
@@ -234,10 +244,18 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
     );
   }
 
-  Future<void> _handleNotificationTap(String transactionId) async {
+  Future<void> _handleNotificationTap(String payload) async {
+    // Payload de prioridade usa o prefixo `priority:` para não colidir com o
+    // id de transação (payload legado, sem prefixo).
+    if (payload.startsWith('priority:')) {
+      final id = payload.substring('priority:'.length);
+      if (id.isEmpty || !mounted) return;
+      unawaited(ref.read(appRouterProvider).push('/priorities/$id'));
+      return;
+    }
     final tx = await ref
         .read(transactionRepositoryProvider)
-        .getTransactionById(transactionId);
+        .getTransactionById(payload);
     if (tx == null || !mounted) return;
     unawaited(ref.read(appRouterProvider).push('/transaction/edit', extra: tx));
   }

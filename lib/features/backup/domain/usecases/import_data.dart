@@ -328,6 +328,7 @@ class ImportDataUseCase {
         'entries',
         'credit_cards',
         'goals',
+        'priorities',
         'investments',
         'financings',
         'recurring_rules',
@@ -381,6 +382,8 @@ class ImportDataUseCase {
       await _db.delete(_db.financings).go();
       await _db.delete(_db.recurringRules).go();
       await _db.delete(_db.installmentPlans).go();
+      await _db.delete(_db.priorityCategories).go();
+      await _db.delete(_db.priorities).go();
       await _db.delete(_db.goals).go();
       await _db.delete(_db.holidays).go();
       await _db.delete(_db.entities).go();
@@ -399,6 +402,9 @@ class ImportDataUseCase {
       final entitiesList = decoded['entities'] as List? ?? [];
       final holidaysList = decoded['holidays'] as List? ?? [];
       final goalsList = decoded['goals'] as List? ?? [];
+      final prioritiesList = decoded['priorities'] as List? ?? [];
+      final priorityCategoriesList =
+          decoded['priority_categories'] as List? ?? [];
       final installmentPlansList = decoded['installment_plans'] as List? ?? [];
       final recurringRulesList = decoded['recurring_rules'] as List? ?? [];
       final financingsList = decoded['financings'] as List? ?? [];
@@ -452,6 +458,16 @@ class ImportDataUseCase {
       }
       for (final item in goalsList) {
         await _db.into(_db.goals).insert(Goal.fromJson(item));
+      }
+      for (final item in prioritiesList) {
+        await _db
+            .into(_db.priorities)
+            .insert(PurchasePriority.fromJson(item));
+      }
+      for (final item in priorityCategoriesList) {
+        await _db
+            .into(_db.priorityCategories)
+            .insert(PriorityCategory.fromJson(item));
       }
       for (final item in installmentPlansList) {
         await _db

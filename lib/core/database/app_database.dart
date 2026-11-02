@@ -40,6 +40,9 @@ import 'tables/budget_categories.dart';
 import 'tables/transaction_splits.dart';
 import 'tables/reconciliation_checkpoints.dart';
 import 'tables/categorization_rules.dart';
+import 'tables/priorities.dart';
+import 'tables/priority_categories.dart';
+import 'tables/priority_reminders.dart';
 
 // DAOs (To be added later)
 import 'daos/accounts_dao.dart';
@@ -61,6 +64,8 @@ import 'daos/badges_dao.dart';
 import 'daos/budgets_dao.dart';
 import 'daos/reconciliation_dao.dart';
 import 'daos/categorization_rules_dao.dart';
+import 'daos/priorities_dao.dart';
+import 'daos/priority_reminders_dao.dart';
 
 part 'app_database.g.dart';
 
@@ -97,6 +102,9 @@ part 'app_database.g.dart';
     ReconciliationCheckpoints,
     NostrEventLog,
     CategorizationRules,
+    Priorities,
+    PriorityCategories,
+    PriorityReminders,
   ],
   daos: [
     AccountsDao,
@@ -118,6 +126,8 @@ part 'app_database.g.dart';
     ReconciliationDao,
     NostrEventLogDao,
     CategorizationRulesDao,
+    PrioritiesDao,
+    PriorityRemindersDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -126,7 +136,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(QueryExecutor e) : super(e);
 
   @override
-  int get schemaVersion => 27;
+  int get schemaVersion => 28;
 
   @override
   MigrationStrategy get migration {
@@ -389,6 +399,19 @@ class AppDatabase extends _$AppDatabase {
               },
             ),
           );
+        }
+        if (from < 28) {
+          // Prioridades de compra (curto/médio/longo prazo) + categorias
+          // vinculadas + lembretes device-local. `createTable` não cria os
+          // índices declarados com @TableIndex — por isso `createIndex`
+          // explícito, na ordem de dependência das FKs.
+          await m.createTable(priorities);
+          await m.createTable(priorityCategories);
+          await m.createTable(priorityReminders);
+          await m.createIndex(prioritiesStatusIdx);
+          await m.createIndex(prioritiesTargetDateIdx);
+          await m.createIndex(priorityCategoriesPriorityIdx);
+          await m.createIndex(priorityRemindersScheduledIdx);
         }
       },
       beforeOpen: (details) async {

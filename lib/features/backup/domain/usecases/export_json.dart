@@ -28,6 +28,8 @@ class ExportJsonUseCase {
         .get();
     final financings = await _db.select(_db.financings).get();
     final goals = await _db.select(_db.goals).get();
+    final priorities = await _db.select(_db.priorities).get();
+    final priorityCategories = await _db.select(_db.priorityCategories).get();
     final holidays = await _db.select(_db.holidays).get();
     final householdMembers = await _db.select(_db.householdMembers).get();
     final households = await _db.select(_db.households).get();
@@ -62,6 +64,10 @@ class ExportJsonUseCase {
           .toList(),
       'financings': financings.map((x) => x.toJson()).toList(),
       'goals': goals.map((x) => x.toJson()).toList(),
+      'priorities': priorities.map((x) => x.toJson()).toList(),
+      'priority_categories': priorityCategories
+          .map((x) => x.toJson())
+          .toList(),
       'holidays': holidays.map((x) => x.toJson()).toList(),
       'household_members': householdMembers.map((x) => x.toJson()).toList(),
       'households': households.map((x) => x.toJson()).toList(),

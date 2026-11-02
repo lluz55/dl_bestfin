@@ -88,6 +88,7 @@ timestamp: 2026-12-05T00:00:00Z
 | 86 | [Regras de categorização do usuário](86-regras-categorizacao-usuario.md) | 🔄 | 19/20 |
 | 87 | [Importação de extrato OFX e CSV bancário com deduplicação](87-importacao-ofx-csv-dedup.md) | 🔄 | 19/20 |
 | 88 | [Melhorias pós-revisão: refatoração, segurança (lote 2) e ajustes](88-melhorias-pos-revisao.md) | ✅ | 18/18 |
+| 89 | [Prioridades de compra (curto/médio/longo prazo)](89-priorities.md) | ✅ | 8/8 |
 
 **Observações:**
 * Tarefas 57–60 criadas em 2026-09-05 a partir do plano de paridade UI↔TUI: a

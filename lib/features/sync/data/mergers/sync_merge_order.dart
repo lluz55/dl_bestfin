@@ -10,6 +10,7 @@ import 'package:bestfin/features/sync/data/mergers/goal_merger.dart';
 import 'package:bestfin/features/sync/data/mergers/installment_plan_merger.dart';
 import 'package:bestfin/features/sync/data/mergers/investment_merger.dart';
 import 'package:bestfin/features/sync/data/mergers/invoice_merger.dart';
+import 'package:bestfin/features/sync/data/mergers/priority_merger.dart';
 import 'package:bestfin/features/sync/data/mergers/recurring_rule_merger.dart';
 import 'package:bestfin/features/sync/data/mergers/remote_merger.dart';
 import 'package:bestfin/features/sync/data/mergers/transaction_merger.dart';
@@ -26,7 +27,7 @@ import 'package:bestfin/features/sync/data/mergers/transaction_merger.dart';
 /// 0. `category`, `account`, `entity` — não referenciam outras entidades
 ///    sincronizadas.
 /// 1. `goal` (→ conta, categorias), `credit_card` (→ conta, FK obrigatória),
-///    `budget` (→ categorias).
+///    `budget` (→ categorias), `priority` (→ conta, categorias).
 /// 2. `invoice` (→ cartão, FK obrigatória).
 /// 3. `transaction` (→ categoria, contas dos entries, favorecido, meta,
 ///    cartão, fatura), além de `financing` e `investment` (sem FKs) e
@@ -38,7 +39,7 @@ import 'package:bestfin/features/sync/data/mergers/transaction_merger.dart';
 ///    (sem FK), então aplicar a transação antes é seguro.
 const List<List<String>> kSyncMergeOrder = [
   ['category', 'account', 'entity'],
-  ['goal', 'credit_card', 'budget'],
+  ['goal', 'credit_card', 'budget', 'priority'],
   ['invoice'],
   ['transaction', 'financing', 'investment', 'categorization_rule'],
   ['recurring_rule', 'installment_plan'],
@@ -63,6 +64,7 @@ Map<String, RemoteMerger> buildRemoteMergers(AppDatabase db) {
     GoalMerger(db),
     CreditCardMerger(db),
     BudgetMerger(db),
+    PriorityMerger(db),
     InvoiceMerger(db),
     TransactionMerger(db),
     FinancingMerger(db),

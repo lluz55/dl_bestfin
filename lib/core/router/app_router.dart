@@ -66,6 +66,10 @@ import 'package:bestfin/features/bank_import/presentation/screens/bank_import_re
 import 'package:bestfin/features/bank_import/presentation/screens/bank_import_screen.dart';
 import 'package:bestfin/features/categorization_rules/presentation/screens/categorization_rules_screen.dart';
 import 'package:bestfin/features/search/presentation/screens/global_search_screen.dart';
+import 'package:bestfin/features/priorities/domain/models/purchase_priority.dart';
+import 'package:bestfin/features/priorities/presentation/screens/priorities_list_screen.dart';
+import 'package:bestfin/features/priorities/presentation/screens/priority_detail_screen.dart';
+import 'package:bestfin/features/priorities/presentation/screens/priority_form_screen.dart';
 
 // Returns a page with no enter/exit transition on medium+ screens (tablet /
 // desktop) and the default platform transition on compact screens (mobile).
@@ -295,6 +299,33 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/settings',
             pageBuilder: (context, state) =>
                 _page(context, const SettingsScreen()),
+          ),
+          GoRoute(
+            path: '/priorities',
+            pageBuilder: (context, state) =>
+                _page(context, const PrioritiesListScreen()),
+          ),
+          GoRoute(
+            path: '/priorities/new',
+            pageBuilder: (context, state) =>
+                _page(context, const PriorityFormScreen()),
+          ),
+          GoRoute(
+            path: '/priorities/edit',
+            pageBuilder: (context, state) {
+              final priority = state.extra as PriorityModel;
+              return _page(
+                context,
+                PriorityFormScreen(existingPriority: priority),
+              );
+            },
+          ),
+          GoRoute(
+            path: '/priorities/:id',
+            pageBuilder: (context, state) {
+              final id = state.pathParameters['id']!;
+              return _page(context, PriorityDetailScreen(priorityId: id));
+            },
           ),
           GoRoute(
             path: '/budgets',

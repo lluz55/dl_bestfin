@@ -44,6 +44,7 @@ BestFin é um aplicativo de finanças pessoais multiplataforma (Android, Linux) 
 * [Parcelamentos](features/installments.md) - Planos de parcelamento
 * [Recorrências](features/recurring.md) - Regras e geração automática
 * [Metas](features/goals.md) - Metas financeiras com progresso
+* [Prioridades de Compra](features/priorities.md) - Compras futuras por horizonte, prioridade, ordenação e lembretes
 * [Orçamento](features/budgets.md) - Orçamento mensal com múltiplas categorias e rollover
 * [Investimentos](features/investments.md) - Portfólio de investimentos
 * [Financiamentos](features/financing.md) - Financiamentos com tabela Price

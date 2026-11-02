@@ -594,6 +594,37 @@ class SyncService {
       );
     }
 
+    final priorities = await _db.select(_db.priorities).get();
+    for (final p in priorities) {
+      final catRows = await (_db.select(_db.priorityCategories)
+            ..where((pc) => pc.priorityId.equals(p.id)))
+          .get();
+      await enqueue(
+        operation: 'update',
+        entityType: 'priority',
+        entityId: p.id,
+        payload: {
+          'id': p.id,
+          'name': p.name,
+          'notes': p.notes,
+          'estimated_min': p.estimatedMin,
+          'estimated_max': p.estimatedMax,
+          'horizon': p.horizon,
+          'priority': p.priority,
+          'sort_order': p.sortOrder,
+          'target_date': p.targetDate?.toIso8601String(),
+          'status': p.status,
+          'account_id': p.accountId,
+          'color': p.color,
+          'icon': p.icon,
+          'reminder_lead_time_minutes': p.reminderLeadTimeMinutes,
+          'created_at': p.createdAt.toIso8601String(),
+          'updated_at': p.updatedAt.toIso8601String(),
+          'category_ids': catRows.map((r) => r.categoryId).toList(),
+        },
+      );
+    }
+
     final financingInstallmentsByFin = <String, List<FinancingInstallment>>{};
     for (final inst in await _db.select(_db.financingInstallments).get()) {
       financingInstallmentsByFin
