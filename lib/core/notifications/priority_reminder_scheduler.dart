@@ -173,6 +173,7 @@ class PriorityReminderScheduler {
 
   /// Dispara lembretes cujo horário já passou e ainda não foram exibidos.
   Future<void> fireDue() async {
+    if (!await _remindersEnabled()) return;
     final due = await _db.priorityRemindersDao.findDue(DateTime.now());
     for (final reminder in due) {
       final row = await _db.prioritiesDao.getById(reminder.priorityId);

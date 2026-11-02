@@ -12,6 +12,7 @@ import 'package:bestfin/core/database/app_database.dart' hide Account;
 import 'package:bestfin/core/database/database_provider.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/notifications/notification_service.dart';
+import 'package:bestfin/core/notifications/priority_reminder_provider.dart';
 import 'package:bestfin/core/notifications/reminder_provider.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/core/utils/adaptive_modal.dart';
@@ -548,6 +549,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               onChanged: (v) async {
                 await ref.read(remindersEnabledProvider.notifier).set(v);
                 unawaited(ref.read(reminderReconcileProvider.future));
+                unawaited(ref.read(priorityReminderReconcileProvider.future));
               },
             ),
           ),
@@ -781,6 +783,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         .read(reminderLeadTimeProvider.notifier)
                         .set(preset);
                     unawaited(ref.read(reminderReconcileProvider.future));
+                    unawaited(
+                      ref.read(priorityReminderReconcileProvider.future),
+                    );
                     if (context.mounted) Navigator.pop(context);
                   },
                 ),
@@ -1051,6 +1056,7 @@ class _ReminderLeadTimeDetailPane extends ConsumerWidget {
             onTap: () async {
               await ref.read(reminderLeadTimeProvider.notifier).set(preset);
               unawaited(ref.read(reminderReconcileProvider.future));
+              unawaited(ref.read(priorityReminderReconcileProvider.future));
             },
           ),
       ],

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/drift.dart';
 import 'package:bestfin/core/database/app_database.dart';
 import 'package:bestfin/core/database/database_provider.dart';
+import 'package:bestfin/core/notifications/priority_reminder_scheduler.dart';
 import 'package:bestfin/features/backup/domain/backup_version.dart';
 import 'package:uuid/uuid.dart';
 import 'package:csv/csv.dart';
@@ -382,6 +383,12 @@ class ImportDataUseCase {
       await _db.delete(_db.financings).go();
       await _db.delete(_db.recurringRules).go();
       await _db.delete(_db.installmentPlans).go();
+      for (final priority in await _db.select(_db.priorities).get()) {
+        await PriorityReminderScheduler.cancelNotificationSafe(
+          _db,
+          priority.id,
+        );
+      }
       await _db.delete(_db.priorityCategories).go();
       await _db.delete(_db.priorities).go();
       await _db.delete(_db.goals).go();
@@ -460,9 +467,7 @@ class ImportDataUseCase {
         await _db.into(_db.goals).insert(Goal.fromJson(item));
       }
       for (final item in prioritiesList) {
-        await _db
-            .into(_db.priorities)
-            .insert(PurchasePriority.fromJson(item));
+        await _db.into(_db.priorities).insert(PurchasePriority.fromJson(item));
       }
       for (final item in priorityCategoriesList) {
         await _db

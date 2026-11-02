@@ -130,7 +130,7 @@ class _PriorityFormScreenState extends ConsumerState<PriorityFormScreen> {
               : _leadTimeMinutes,
           categoryIds: _categoryIds,
         );
-        await ref.read(priorityReminderSchedulerProvider).scheduleOne(newId);
+        await _scheduleReminder(newId);
         if (!mounted) return;
         context.pop();
       } else {
@@ -153,7 +153,7 @@ class _PriorityFormScreenState extends ConsumerState<PriorityFormScreen> {
               : _leadTimeMinutes,
           categoryIds: _categoryIds,
         );
-        await ref.read(priorityReminderSchedulerProvider).scheduleOne(id);
+        await _scheduleReminder(id);
         if (!mounted) return;
         context.pop();
       }
@@ -164,6 +164,49 @@ class _PriorityFormScreenState extends ConsumerState<PriorityFormScreen> {
         context,
       ).showSnackBar(SnackBar(content: Text('Erro ao salvar: $e')));
     }
+  }
+
+  /// Agenda o lembrete sem deixar uma falha de SO/plugin derrubar o save já
+  /// persistido (o usuário veria "Erro ao salvar" e poderia duplicar o item).
+  Future<void> _scheduleReminder(String id) async {
+    try {
+      await ref.read(priorityReminderSchedulerProvider).scheduleOne(id);
+    } catch (e) {
+      debugPrint('Falha ao agendar lembrete da prioridade $id: $e');
+    }
+  }
+
+  List<DropdownMenuItem<int>> _leadTimeItems() {
+    const fixedValues = {-1, 0, 1440, 2880, 4320, 10080};
+    final items = <DropdownMenuItem<int>>[
+      const DropdownMenuItem(value: -1, child: Text('Padrão do app')),
+      const DropdownMenuItem(value: 0, child: Text('No dia')),
+      const DropdownMenuItem(value: 1440, child: Text('1 dia antes')),
+      const DropdownMenuItem(value: 2880, child: Text('2 dias antes')),
+      const DropdownMenuItem(value: 4320, child: Text('3 dias antes')),
+      const DropdownMenuItem(value: 10080, child: Text('1 semana antes')),
+    ];
+    // Valor vindo de sync/backup fora dos presets: preserva a opção em vez de
+    // disparar o assert de "exactly one item with value" no dropdown.
+    if (!fixedValues.contains(_leadTimeMinutes)) {
+      items.add(
+        DropdownMenuItem(
+          value: _leadTimeMinutes,
+          child: Text(_leadTimeLabel(_leadTimeMinutes)),
+        ),
+      );
+    }
+    return items;
+  }
+
+  String _leadTimeLabel(int minutes) {
+    if (minutes == 0) return 'No dia';
+    if (minutes % 10080 == 0) {
+      final weeks = minutes ~/ 10080;
+      return weeks == 1 ? '1 semana antes' : '$weeks semanas antes';
+    }
+    final days = minutes ~/ 1440;
+    return days == 1 ? '1 dia antes' : '$days dias antes';
   }
 
   @override
@@ -326,14 +369,7 @@ class _PriorityFormScreenState extends ConsumerState<PriorityFormScreen> {
                   borderRadius: BorderRadius.circular(16),
                 ),
               ),
-              items: const [
-                DropdownMenuItem(value: -1, child: Text('Padrão do app')),
-                DropdownMenuItem(value: 0, child: Text('No dia')),
-                DropdownMenuItem(value: 1440, child: Text('1 dia antes')),
-                DropdownMenuItem(value: 2880, child: Text('2 dias antes')),
-                DropdownMenuItem(value: 4320, child: Text('3 dias antes')),
-                DropdownMenuItem(value: 10080, child: Text('1 semana antes')),
-              ],
+              items: _leadTimeItems(),
               onChanged: (v) {
                 if (v != null) setState(() => _leadTimeMinutes = v);
               },

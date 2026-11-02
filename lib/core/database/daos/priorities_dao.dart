@@ -132,7 +132,8 @@ class PrioritiesDao extends DatabaseAccessor<AppDatabase>
         b.update(
           priorities,
           PrioritiesCompanion(sortOrder: Value(i), updatedAt: Value(now)),
-          where: (p) => p.id.equals(orderedIds[i]),
+          where: (p) =>
+              p.id.equals(orderedIds[i]) & p.priority.equals(priority),
         );
       }
     });

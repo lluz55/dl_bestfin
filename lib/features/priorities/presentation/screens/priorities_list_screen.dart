@@ -63,9 +63,25 @@ class _PrioritiesListScreenState extends ConsumerState<PrioritiesListScreen> {
     final movedItem = moved.item;
     final targetItem = target.item;
 
-    if (movedItem == null ||
-        targetItem == null ||
-        targetItem.priority != movedItem.priority) {
+    if (movedItem == null) {
+      setState(() {});
+      return;
+    }
+
+    if (targetItem == null) {
+      // Soltar sobre o header do próprio bucket move para o topo do bucket.
+      if (target.headerPriority != movedItem.priority) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Arraste apenas dentro do mesmo nível de prioridade.',
+            ),
+          ),
+        );
+        setState(() {});
+        return;
+      }
+    } else if (targetItem.priority != movedItem.priority) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Arraste apenas dentro do mesmo nível de prioridade.'),
@@ -75,11 +91,11 @@ class _PrioritiesListScreenState extends ConsumerState<PrioritiesListScreen> {
       return;
     }
 
-    final all = ref.read(prioritiesViewProvider).value ?? const [];
+    final all = ref.read(allPrioritiesProvider).value ?? const [];
     final bucket = all.where((p) => p.priority == movedItem.priority).toList();
     final ids = bucket.map((p) => p.id).toList();
     final oldPos = ids.indexOf(movedItem.id);
-    var targetPos = ids.indexOf(targetItem.id);
+    var targetPos = targetItem == null ? 0 : ids.indexOf(targetItem.id);
     if (oldPos < 0 || targetPos < 0) return;
     ids.removeAt(oldPos);
     if (oldPos < targetPos) targetPos -= 1;
