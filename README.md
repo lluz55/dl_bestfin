@@ -101,10 +101,18 @@ palavras, que você exporta em `bestfin tui` › Sincronização › QR de parea
 (um `keygen` gera uma identidade **nova**, com pubkey nova: ela não enxerga os
 dados já publicados pelo household atual):
 
-| Modo | `keyFile` | Precisa de `sops` no unit |
+| Modo | Opção | Precisa de `sops` no unit |
 |---|---|---|
-| **sops-nix (recomendado)** | `.path` de um `sops.secrets` — decifrado no boot | não (segredo chega em texto plano) |
-| arquivo cifrado lido direto | YAML/JSON cifrado com `identity: nsec1…` / `BESTFIN:1:…` | sim — o daemon roda `sops -d` |
+| **sops-nix (default)** | nenhuma — o módulo lê e declara `nostr/dl-bestfin-syncd` | não (segredo chega em texto plano) |
+| arquivo cifrado lido direto | `keyFile` = YAML/JSON cifrado com `identity: nsec1…` / `BESTFIN:1:…` | sim — o daemon roda `sops -d` |
+
+Com o sops-nix importado não há secret nem `keyFile` para declarar: o módulo
+cria `sops.secrets."nostr/dl-bestfin-syncd"` (owner/group do serviço,
+`mode = 0400`, `restartUnits = [ "bestfin-syncd.service" ]`), ordena o unit
+depois do `sops-install-secrets` (`After=`, incondicional) e o requer quando a
+chave vem de lá (`Requires=`). A chave é lida no `path` do secret — por default
+`/run/secrets/nostr/dl-bestfin-syncd` — e o `[Unit]` leva
+`AssertPathExists=`: sem o arquivo o serviço nem tenta subir.
 
 ```nix
 # flake.nix do seu sistema
@@ -118,29 +126,42 @@ inputs.sops-nix.url = "github:Mic92/sops-nix";
     inputs.bestfin.nixosModules.bestfin-syncd
   ];
 
-  # secrets.yaml: nostr → dl-bestfin: "nsec1…", "BESTFIN:1:<64 hex>" ou mnemônico
-  sops.secrets."nostr/dl-bestfin" = {
-    owner = "bestfin-syncd";
-    group = "bestfin-syncd";
-    mode = "0400";
-    restartUnits = [ "bestfin-syncd.service" ];
-  };
+  services.bestfin-syncd.enable = true;   # o resto é default
 
-  services.bestfin-syncd = {
-    enable = true;
-    keyFile = config.sops.secrets."nostr/dl-bestfin".path;
-
-    # Modo 2 — arquivo cifrado lido pelo próprio daemon: troque `keyFile`
-    # pelo caminho do .enc.yaml e habilite:
-    #   sops = { enable = true; ageKeyFile = config.sops.secrets."age-key".path; };
-    # A chave age não pode morar em /home (o unit roda com ProtectHome).
-  };
+  # secrets.yaml: a chave onde você cola a raiz do household
+  #   nostr:
+  #     dl-bestfin-syncd: "nsec1…"   # ou "BESTFIN:1:<64 hex>" / "palavra … palavra"
 }
 ```
 
-Depois de aplicar, a chave vive em `/run/secrets/nostr/dl-bestfin` (efêmera,
-decifrada no boot pelo `sops-nix`) e o daemon sincroniza continuamente contra
-os relays configurados. Logs em `journalctl -u bestfin-syncd -f`.
+> **Atenção:** com `enable = true` e o `sopsSecret` default, a entrada
+> `nostr: dl-bestfin-syncd:` **precisa** existir no `secrets.yaml`. Enquanto não
+> existir é a **ativação** que falha — o `sops-install-secrets.service` não
+> encontra o secret e o `nixos-rebuild switch` aborta —, não só o journal do
+> daemon.
+>
+> **Migração:** o nome citado em versões anteriores era `nostr/dl-bestfin`. Para
+> continuar com ele, crie a entrada homônima no `secrets.yaml` e use
+> `services.bestfin-syncd.sopsSecret = "nostr/dl-bestfin";` (o valor do secret
+> é o mesmo; o endereço é que muda).
+
+Opções para os outros casos:
+
+- `sopsSecret` (default `"nostr/dl-bestfin-syncd"`) — outro endereço no
+  `secrets.yaml`; `null` desliga a integração.
+- `keyFile` — caminho explícito, com precedência sobre `sopsSecret`. Dois usos:
+  o `.path` de um `sops.secrets` que **você** declara, ou um YAML/JSON cifrado
+  que o próprio daemon descriptografa (`sops = { enable = true; ageKeyFile =
+  config.sops.secrets."age-key".path; }` — nesse modo o unit ganha `pkgs.sops`
+  no `PATH` e `SOPS_AGE_KEY_FILE`, e a chave age não pode morar em `/home`
+  porque o unit roda com `ProtectHome`).
+- Sem o sops-nix importado (ou com `sopsSecret = null`), `keyFile` volta a ser
+  **obrigatório** — o eval falha com uma mensagem explícita se você esquecer.
+
+Depois de aplicar, a chave vive no `path` do secret (default
+`/run/secrets/nostr/dl-bestfin-syncd`) — efêmera, decifrada no boot pelo
+`sops-nix` — e o daemon sincroniza continuamente contra os relays configurados.
+Logs em `journalctl -u bestfin-syncd -f`.
 
 ## Interface de Terminal (TUI)
 

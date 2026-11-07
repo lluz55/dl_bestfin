@@ -77,7 +77,7 @@ timestamp: 2026-11-07T20:30:00Z
 | 60 | [Chat/insights do LLM on-device na TUI](60-tui-llm-chat.md) | ✅ | 4/4 |
 | 61 | [Daemon syncd headless com key-file via SOPS](61-syncd-sops-keyfile.md) | ✅ | 9/9 |
 | 62 | [Abstração System One e integração Jev](62-system-one-jev.md) | ✅ | 8/8 |
-| 63 | [Módulo NixOS do syncd com identidade via sops-nix](63-syncd-modulo-sops.md) | ✅ | 10/10 |
+| 63 | [Módulo NixOS do syncd com identidade via sops-nix](63-syncd-modulo-sops.md) | ✅ | 14/14 |
 | 64 | [Identidade raiz em nsec (NIP-19)](64-nsec-identity-root.md) | ✅ | 11/11 |
 | 80 | [Pareamento por QR entre Linux e Android](80-sync-qr-pairing-compat.md) | ✅ | 7/7 |
 
@@ -100,6 +100,12 @@ timestamp: 2026-11-07T20:30:00Z
   `SOPS_AGE_KEY_FILE`, nem ordenação depois do `sops-install-secrets` — agora
   cobre os dois modos (secret já decifrado pelo sops-nix em
   `nostr/dl-bestfin` e arquivo cifrado lido direto pelo daemon).
+  Follow-up no mesmo dia (14/14): o módulo passou a **esperar e usar** o secret
+  sozinho — `sopsSecret` (default `nostr/dl-bestfin-syncd`), `keyFile`
+  `nullOr path`, integração condicional ao sops-nix importado, `requires`
+  gateado + `after` incondicional de `sops-install-secrets`, caminho derivado de
+  `sops.secrets.<nome>.path` e `AssertPathExists` no `unitConfig` (`[Unit]`, não
+  `[Service]`).
 * Tarefa 64 criada e concluída em 2026-11-07: identidades **novas** passam a
   ter raiz `nsec1…` (NIP-19); `bestfin keygen` imprime uma linha `nsec1…` no
   stdout. Identidades legadas (mnemônico / `BESTFIN:1:<hex>`) mantêm

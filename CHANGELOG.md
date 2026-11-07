@@ -15,6 +15,9 @@
 - Testes de backup não escrevem mais no banco real do usuário: `BackupDatabaseUseCase` aceita o diretório de documentos injetado (default `getAppDocumentsDirectory`), porque no Linux esse helper ignora o `PathProviderPlatform` fake e o restore caía em `~/Documents/bestfin.sqlite`
 - `nix run .#bestfin`/`.#tui` não abortam mais com exit 141 quando há 2+ arquivos-fonte mais novos que o bundle (`find | head -n1` levava SIGPIPE sob `set -o pipefail`; agora é `find -print -quit`)
 
+### Alterado
+- Módulo NixOS `services.bestfin-syncd`: a identidade via `sops-nix` passa a ser o **default** — `sopsSecret` (`"nostr/dl-bestfin-syncd"`) declara o secret sozinho, o caminho vem do `path` do secret e `keyFile` (`null` por default) fica para o modo manual. O unit ganha `After=sops-install-secrets.service` sempre, `Requires=` quando a chave vem do sops-nix e `AssertPathExists=` no `[Unit]` (antes estava em `[Service]`, onde o systemd o ignorava e o serviço subia sem chave); com `enable = true` e sem a entrada no `secrets.yaml`, é a ativação do `sops-install-secrets` que falha. O secret documentado antes era `nostr/dl-bestfin` — migre o nome ou aponte `sopsSecret` para ele
+
 ## v1.0.14 (2026-07-12)
 
 ### Corrigido
