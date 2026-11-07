@@ -81,12 +81,22 @@ Não existe servidor próprio. `backend/` (Go + SQLite) foi removido — a sincr
 | `cli/sync_daemon.dart` | `bestfin syncd` — daemon headless (systemd/NixOS) rodando o mesmo `TuiSyncEngine`; identidade via `--key-file`/`BESTFIN_SYNC_KEYFILE` (`nsec1…`, `BESTFIN:1:<hex>` ou mnemônico) em texto plano **ou cifrado com SOPS** (o daemon roda `sops -d`, chave age via `SOPS_AGE_KEY_FILE`/`SOPS_AGE_KEY`), conteúdo descriptografado só em memória |
 | `cli/cli_main.dart` | `bestfin keygen` — gera um `nsec1…` novo (stdout = uma linha com o nsec; npub/pubkey e aviso de backup em stderr) |
 
-Módulo NixOS (`nix/modules/bestfin-syncd.nix`): `services.bestfin-syncd` aceita
-`keyFile` já decifrado pelo sops-nix (`sops.secrets."nostr/dl-bestfin"`.path —
-payload em texto plano, sem `sops` no unit) ou, com `sops.enable = true` +
-`sops.ageKeyFile`, um documento cifrado que o próprio daemon descriptografa
-(o unit passa a ter `pkgs.sops` no PATH e `SOPS_AGE_KEY_FILE`; a chave age deve
-ficar fora de `/home`, porque o serviço roda com `ProtectHome`).
+Módulo NixOS (`nix/modules/bestfin-syncd.nix`): `services.bestfin-syncd` lê a
+identidade do sops-nix por default — `sopsSecret = "nostr/dl-bestfin-syncd"`
+(caminho efetivo = `path` do secret, default
+`/run/secrets/nostr/dl-bestfin-syncd`), secret declarado pelo próprio módulo
+(owner/group do serviço, `mode = 0400`, `restartUnits`), unit com
+`After=sops-install-secrets.service` sempre e `Requires=`/`AssertPathExists=`
+(no `[Unit]`, não no `[Service]`) quando a chave vem de lá; sem o arquivo o
+serviço nem tenta subir, e sem a entrada no `secrets.yaml` é a **ativação** do
+sops-nix que falha (o `nixos-rebuild switch` aborta). O nome antigo do secret
+era `nostr/dl-bestfin`. `keyFile` explícito tem precedência e permite duas
+coisas: um `sops.secrets…path` que o operador declara, ou, com
+`sops.enable = true` + `sops.ageKeyFile`, um documento cifrado que o próprio
+daemon descriptografa (o unit passa a ter `pkgs.sops` no PATH e
+`SOPS_AGE_KEY_FILE`; a chave age deve ficar fora de `/home`, porque o serviço
+roda com `ProtectHome`). Sem o sops-nix importado, `keyFile` volta a ser
+obrigatório.
 
 
 ## Pareamento por QR
