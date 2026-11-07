@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:bestfin/core/database/db_file_validation.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
@@ -38,6 +39,7 @@ class DbEncryption {
   /// mantém o comportamento original em texto claro.
   static Future<QueryExecutor> openExecutor(File file) async {
     if (!isSupported) {
+      _quarantineIfInvalid(file);
       return NativeDatabase.createInBackground(file);
     }
 
@@ -46,6 +48,11 @@ class DbEncryption {
         await applyWorkaroundToOpenSqlCipherOnOldAndroidVersions();
       }
       _applyOpenOverride();
+
+      // Arquivo truncado/lixo vira `SqliteException(26)` só no primeiro acesso
+      // à página 1; no mobile o header cifrado é opaco, então só o tamanho é
+      // validado (allowEncrypted).
+      _quarantineIfInvalid(file, allowEncrypted: true);
 
       final hexKey = await _getOrCreateKey();
 
@@ -68,13 +75,36 @@ class DbEncryption {
     } catch (e, st) {
       // Nunca trave o usuário fora dos próprios dados: se a criptografia falhar
       // (ex.: keyring indisponível, migração interrompida), abre em texto claro.
-      debugPrint('[DbEncryption] Falha ao abrir banco cifrado, usando texto '
-          'claro como fallback: $e\n$st');
+      debugPrint(
+        '[DbEncryption] Falha ao abrir banco cifrado, usando texto '
+        'claro como fallback: $e\n$st',
+      );
       return NativeDatabase.createInBackground(file);
     }
   }
 
   // ── Chave ──────────────────────────────────────────────────────────────────
+  /// Põe de lado um arquivo que não é SQLite (truncado/lixo) antes de abrir.
+  ///
+  /// Sem isso o erro só aparece no primeiro acesso à página 1, dentro do
+  /// `beforeOpen` do drift: `SqliteException(26): file is not a database`.
+  /// O banco novo é criado em seguida pelas migrations normais. O log não
+  /// inclui o caminho do banco (AGENTS §2.1) — `debugPrint` também roda em
+  /// release.
+  static void _quarantineIfInvalid(File file, {bool allowEncrypted = false}) {
+    if (inspectSqliteFile(file, allowEncrypted: allowEncrypted) !=
+        SqliteFileState.notADatabase) {
+      return;
+    }
+    final moved = quarantineInvalidDatabase(file.path);
+    debugPrint(
+      moved == null
+          ? '[DbEncryption] Banco inválido não pôde ser movido de lado; um '
+                'banco novo será criado.'
+          : '[DbEncryption] Banco inválido movido para um arquivo .corrupt-*; '
+                'um banco novo será criado.',
+    );
+  }
 
   static Future<String> _getOrCreateKey() async {
     final existing = await _storage.read(key: _dbKeyStorageKey);

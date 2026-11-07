@@ -7,9 +7,10 @@ import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/features/sync/data/services/e2e_crypto_service.dart';
 
 class IdentityQrScreen extends StatefulWidget {
-  final List<int> masterKey;
+  /// `nsec1…` (identidade nova) ou `BESTFIN:1:<hex>` (legada).
+  final String pairingPayload;
 
-  const IdentityQrScreen({super.key, required this.masterKey});
+  const IdentityQrScreen({super.key, required this.pairingPayload});
 
   @override
   State<IdentityQrScreen> createState() => _IdentityQrScreenState();
@@ -18,16 +19,21 @@ class IdentityQrScreen extends StatefulWidget {
 class _IdentityQrScreenState extends State<IdentityQrScreen> {
   bool _revealed = false;
   bool _copied = false;
-  late final String _mnemonic;
+  late final String _backupSecret;
   late final String _qrPayload;
 
   @override
   void initState() {
     super.initState();
-    _mnemonic = E2ECryptoService.masterKeyToMnemonic(widget.masterKey);
-    _qrPayload = E2ECryptoService.masterKeyToQrPayload(widget.masterKey);
+    _qrPayload = widget.pairingPayload;
+    // Para identidades legadas o backup é o mnemônico; para nsec o próprio
+    // payload já é a chave de recuperação.
+    _backupSecret =
+        E2ECryptoService.qrPayloadToMnemonic(_qrPayload) ?? _qrPayload;
     SecureScreen.enable();
   }
+
+  bool get _isNsec => _qrPayload.startsWith('nsec1');
 
   @override
   void dispose() {
@@ -36,7 +42,7 @@ class _IdentityQrScreenState extends State<IdentityQrScreen> {
   }
 
   Future<void> _copy() async {
-    await SecureClipboard.copyTemporarily(_mnemonic);
+    await SecureClipboard.copyTemporarily(_backupSecret);
     if (!mounted) return;
     setState(() => _copied = true);
     Future.delayed(const Duration(seconds: 2), () {
@@ -146,7 +152,9 @@ class _IdentityQrScreenState extends State<IdentityQrScreen> {
             ),
             const SizedBox(height: 20),
             AppButton(
-              label: _copied ? 'Mnemônico copiado!' : 'Copiar mnemônico',
+              label: _copied
+                  ? 'Copiado!'
+                  : (_isNsec ? 'Copiar nsec' : 'Copiar mnemônico'),
               icon: _copied ? Icons.check_rounded : Icons.copy_rounded,
               variant: AppButtonVariant.outlined,
               size: AppButtonSize.compact,

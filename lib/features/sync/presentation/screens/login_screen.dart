@@ -3,6 +3,7 @@ import 'package:bestfin/core/widgets/app_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/presentation/providers/sync_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -44,9 +45,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   String _friendlyError(Object e) {
-    final msg = e.toString().toLowerCase();
-    if (msg.contains('invalid mnemonic') || msg.contains('checksum')) {
-      return 'Frase inválida. Verifique as 24 palavras e tente novamente.';
+    if (e is FormatException) {
+      return 'Chave inválida. Verifique o nsec1… ou as 24 palavras e tente novamente.';
     }
     return 'Erro ao importar identidade. Tente novamente.';
   }
@@ -75,7 +75,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
               ),
               Text(
-                'Insira suas 24 palavras para acessar sua identidade',
+                'Insira seu nsec1… ou as 24 palavras para acessar sua identidade',
                 textAlign: TextAlign.center,
                 style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
               ),
@@ -87,7 +87,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 keyboardType: TextInputType.multiline,
                 textInputAction: TextInputAction.newline,
                 decoration: const InputDecoration(
-                  labelText: 'Frase de recuperação (24 palavras)',
+                  labelText: 'Chave de recuperação (nsec1… ou 24 palavras)',
                   prefixIcon: Padding(
                     padding: EdgeInsets.only(bottom: 56),
                     child: Icon(Icons.article_outlined),
@@ -97,12 +97,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   hintText: 'palavra1 palavra2 palavra3 ...',
                 ),
                 validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return 'Frase obrigatória';
-                  }
-                  final words = v.trim().split(RegExp(r'\s+'));
-                  if (words.length != 24) {
-                    return 'A frase deve ter 24 palavras (${words.length} encontradas)';
+                  final raw = v?.trim() ?? '';
+                  if (raw.isEmpty) return 'Chave obrigatória';
+                  if (!isIdentityToken(raw)) {
+                    return 'Informe um nsec1… válido ou a frase de 24 palavras';
                   }
                   return null;
                 },

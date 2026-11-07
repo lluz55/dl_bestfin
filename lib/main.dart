@@ -208,7 +208,8 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
     }
     // Always initialize the notifier regardless of loadIdentity outcome —
     // the periodic timer and debounce must start even without an identity
-    // so they resume syncing once the user re-enters the mnemonic.
+    // so they resume syncing once the user re-enters the backup secret
+    // (nsec1… or the legacy mnemonic).
     ref.read(syncStateProvider);
     unawaited(ref.read(syncStateProvider.notifier).syncNow(background: true));
   }
@@ -359,9 +360,7 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
                             () => _updateBannerDismissedForSession = true,
                           ),
                           onDownload: () {
-                            ref
-                                .read(appUpdateProvider.notifier)
-                                .clearUpdate();
+                            ref.read(appUpdateProvider.notifier).clearUpdate();
                           },
                         ),
                       ),
@@ -479,7 +478,10 @@ class _UpdateBanner extends StatelessWidget {
                     children: [
                       Text(
                         'Nova versão ${info.version} disponível',
-                        style: TextStyle(color: fg, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          color: fg,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       if (info.changelog case final log?)
                         Text(
@@ -509,7 +511,10 @@ class _UpdateBanner extends StatelessWidget {
                   onPressed: onDismiss,
                   tooltip: 'Ver depois em Configurações › Sobre',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
                 ),
               ],
             ),
@@ -517,7 +522,12 @@ class _UpdateBanner extends StatelessWidget {
         )
         .animate()
         .fadeIn(duration: 200.ms)
-        .slideY(begin: -0.3, end: 0, duration: 250.ms, curve: Curves.easeOutCubic);
+        .slideY(
+          begin: -0.3,
+          end: 0,
+          duration: 250.ms,
+          curve: Curves.easeOutCubic,
+        );
   }
 }
 

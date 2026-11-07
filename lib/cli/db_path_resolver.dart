@@ -26,8 +26,12 @@ Directory _resolveLinuxDocumentsDir() {
 
   // Verifica ambos os locales — se os dois existirem, prefere o que tem
   // o arquivo de banco maior (um banco real tem KB; arquivo espúrio tem bytes).
+  // Um arquivo existente vence a ausência de arquivo mesmo com 0 byte: nesse
+  // caso o drift cria o schema no lugar escolhido, em vez de o CLI cair no
+  // diretório de fallback e reportar "banco não encontrado" com o DB real na
+  // pasta de documentos.
   Directory? best;
-  int bestSize = 0;
+  int bestSize = -1;
   for (final name in ['Documentos', 'Documents']) {
     final dir = Directory(p.join(home, name));
     if (!dir.existsSync()) continue;

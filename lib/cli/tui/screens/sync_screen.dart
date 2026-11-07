@@ -2,7 +2,7 @@ import 'package:bestfin/cli/tui/qr.dart';
 import 'package:bestfin/cli/tui/screens/base.dart';
 import 'package:bestfin/cli/tui/sync_engine.dart';
 import 'package:bestfin/cli/tui/term.dart';
-import 'package:bestfin/features/sync/data/services/e2e_crypto_service.dart';
+import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/domain/models/relay_connection_info.dart';
 import 'package:drift/drift.dart' show OrderingTerm, OrderingMode;
 
@@ -231,6 +231,9 @@ class SyncScreen extends Screen {
         );
       } else {
         Term.writeln('  Chave pública: ${identity.publicKey}');
+        if (identity.npub != null) {
+          Term.writeln('  npub:          ${identity.npub}');
+        }
         if (identity.displayName != null) {
           Term.writeln('  Nome:          ${identity.displayName}');
         }
@@ -241,7 +244,7 @@ class SyncScreen extends Screen {
         'Identidade',
         items: const [
           'Criar nova identidade',
-          'Importar identidade (12 palavras ou código BESTFIN:1)',
+          'Importar identidade (nsec1…, 24 palavras ou código BESTFIN:1)',
           'Sair da identidade atual',
         ],
       );
@@ -258,29 +261,31 @@ class SyncScreen extends Screen {
           Term.header('Nova identidade criada');
           Term.writeln();
           Term.writeln('  Chave pública: ${created.identity.publicKey}');
+          Term.writeln('  npub:          ${created.identity.npub}');
           Term.writeln();
-          Term.warn('Anote as 12 palavras — é a única forma de recuperar:');
+          Term.warn(
+            'Anote a chave de recuperação — é a única forma de recuperar:',
+          );
           Term.writeln();
-          Term.writeln('  ${Term.bold}${created.mnemonic}${Term.reset}');
+          Term.writeln('  ${Term.bold}${created.backupSecret}${Term.reset}');
           Term.writeln();
           Term.pause();
         case 1:
           final raw = Term.input(
-            'Frase de 12 palavras ou código BESTFIN:1:…:',
+            'nsec1…, frase de 24 palavras ou código BESTFIN:1:…',
             allowEmpty: false,
           );
           if (raw == null || raw.trim().isEmpty) return;
-          // Aceita tanto o mnemônico quanto o payload do QR de pareamento
-          // (para quem escaneou o QR da GUI com outro app — task 57).
-          final normalized = E2ECryptoService.qrPayloadToMnemonic(raw.trim());
-          if (normalized == null) {
+          // Aceita a raiz nova (nsec), o payload do QR de pareamento e o
+          // mnemônico legado (task 57/80).
+          if (!isIdentityToken(raw.trim())) {
             Term.error(
-              'Conteúdo inválido — nem frase de backup nem código de pareamento BestFin.',
+              'Conteúdo inválido — nem nsec1…, nem frase de backup, nem código de pareamento BestFin.',
             );
             Term.pause();
             return;
           }
-          final imported = await transport.importIdentity(normalized);
+          final imported = await transport.importIdentity(raw.trim());
           Term.writeln();
           Term.success('Identidade importada: ${imported.publicKey}');
           Term.pause();
@@ -298,8 +303,9 @@ class SyncScreen extends Screen {
     }
   }
 
-  /// QR de pareamento no terminal (task 57) — mesmo payload `BESTFIN:1:<hex>`
-  /// da task 80, que o scanner do Android já decodifica.
+  /// QR de pareamento no terminal (task 57) — `nsec1…` para identidades
+  /// novas ou o payload legado `BESTFIN:1:<hex>` (task 80), ambos aceitos pelo
+  /// scanner do Android.
   Future<void> _pairingQr() async {
     Term.clear();
     Term.header('Pareamento por QR');
@@ -316,8 +322,8 @@ class SyncScreen extends Screen {
         Term.pause();
         return;
       }
-      final masterKey = transport.masterKey;
-      if (masterKey == null) {
+      final payload = transport.pairingPayload;
+      if (payload == null) {
         Term.error('Chave de sincronização não carregada neste momento.');
         Term.pause();
         return;
@@ -334,7 +340,6 @@ class SyncScreen extends Screen {
       Term.clear();
       Term.header('Pareamento por QR — escaneie com o BestFin no Android');
       Term.writeln();
-      final payload = E2ECryptoService.masterKeyToQrPayload(masterKey);
       Term.writeQr(renderQr(payload));
       Term.writeln();
       Term.writeln(

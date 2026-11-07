@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/database/app_database.dart';
 import 'package:bestfin/core/database/database_provider.dart';
+import 'package:bestfin/core/database/db_file_validation.dart';
 import 'package:bestfin/core/utils/app_paths.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -17,11 +18,20 @@ final backupDatabaseUseCaseProvider = Provider<BackupDatabaseUseCase>((ref) {
 class BackupDatabaseUseCase {
   final AppDatabase _db;
 
-  BackupDatabaseUseCase(this._db);
+  /// Resolve o diretório de documentos do app. Sobrescrevível nos testes:
+  /// no Linux [getAppDocumentsDirectory] ignora o `PathProviderPlatform` fake
+  /// (resolve por `xdg-user-dir`/`~/Documents`), então sem a injeção o
+  /// restore escrevia no banco real do usuário em vez do diretório temporário.
+  final Future<Directory> Function() _documentsDirectory;
+
+  BackupDatabaseUseCase(
+    this._db, {
+    Future<Directory> Function()? documentsDirectory,
+  }) : _documentsDirectory = documentsDirectory ?? getAppDocumentsDirectory;
 
   /// Locates the active SQLite database file in the application document directory
   Future<File> getDatabaseFile() async {
-    final dbFolder = await getAppDocumentsDirectory();
+    final dbFolder = await _documentsDirectory();
     return File(p.join(dbFolder.path, 'bestfin.sqlite'));
   }
 
@@ -61,7 +71,9 @@ class BackupDatabaseUseCase {
     );
     if (await plain.exists()) await plain.delete();
     final escaped = plain.path.replaceAll("'", "''");
-    await _db.customStatement("ATTACH DATABASE '$escaped' AS plaintext KEY '';");
+    await _db.customStatement(
+      "ATTACH DATABASE '$escaped' AS plaintext KEY '';",
+    );
     await _db.customStatement("SELECT sqlcipher_export('plaintext');");
     await _db.customStatement('DETACH DATABASE plaintext;');
     return plain;
@@ -204,6 +216,17 @@ class BackupDatabaseUseCase {
     if (magic != 'SQLite format 3') {
       throw const FormatException(
         'O arquivo selecionado não é um banco de dados SQLite válido do BestFin.',
+      );
+    }
+
+    // 1a-bis. A assinatura sozinha não garante um banco abrível: arquivo
+    // truncado (header mágico + zeros, page size zerado) passava por aqui e
+    // explodia depois com `SqliteException(26) — file is not a database` no
+    // `PRAGMA journal_mode = WAL`. Exige tamanho mínimo e page size válidos.
+    if (inspectSqliteFile(selectedFile) != SqliteFileState.valid) {
+      throw const FormatException(
+        'O arquivo selecionado está truncado ou corrompido — não é um banco '
+        'SQLite completo.',
       );
     }
 

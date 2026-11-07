@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Adicionado
+- Identidade raiz em `nsec1…` (NIP-19): `bestfin keygen` gera uma identidade nova com raiz nsec (stdout = uma linha `nsec1…`; stderr = npub/pubkey e o aviso de backup único), e a GUI/TUI criam, importam e pareiam por nsec. Identidades antigas (mnemônico BIP39 de 24 palavras / payload `BESTFIN:1:<hex>`) continuam funcionando com a mesma pubkey e o mesmo QR
+- Módulo NixOS `services.bestfin-syncd` para o daemon headless: usuário de sistema, SQLite em `/var/lib/bestfin-syncd`, `xvfb-run` + Mesa `llvmpipe` e hardening do unit; key-file em texto plano via `sops-nix` (`sops.secrets`) ou cifrado com SOPS lido pelo próprio daemon (`sops.enable`/`sops.ageKeyFile`)
+- `docs/okf`: conceitos de identidade de sync e do módulo NixOS do syncd; tasks 63 e 64
+
+### Corrigido
+- Banco corrompido/truncado (restauração interrompida, cópia parcial) agora é detectado antes de abrir (`inspectSqliteFile`: assinatura, tamanho mínimo e page size) e posto de quarentena em `<banco>.corrupt-<timestamp>`, em vez de estourar `SqliteException(26): file is not a database` no primeiro acesso — vale para o app, a CLI/TUI e o `syncd`
+- Restauração de backup rejeita arquivos truncados com `FormatException` antes de sobrescrever o banco ativo
+- `parseIdentity` traduz nsec com escalar inválido (checksum válido, chave sem pubkey secp256k1) em `FormatException` em vez de `TypeError`
+- O caminho do banco não é mais impresso em log de quarentena (`DbEncryption`)
+- Testes de backup não escrevem mais no banco real do usuário: `BackupDatabaseUseCase` aceita o diretório de documentos injetado (default `getAppDocumentsDirectory`), porque no Linux esse helper ignora o `PathProviderPlatform` fake e o restore caía em `~/Documents/bestfin.sqlite`
+- `nix run .#bestfin`/`.#tui` não abortam mais com exit 141 quando há 2+ arquivos-fonte mais novos que o bundle (`find | head -n1` levava SIGPIPE sob `set -o pipefail`; agora é `find -print -quit`)
+
 ## v1.0.14 (2026-07-12)
 
 ### Corrigido

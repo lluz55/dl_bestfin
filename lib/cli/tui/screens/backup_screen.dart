@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import 'package:bestfin/cli/tui/screens/base.dart';
 import 'package:bestfin/cli/tui/term.dart';
+import 'package:bestfin/core/database/db_file_validation.dart';
 import 'package:bestfin/features/backup/domain/backup_crypto.dart';
 import 'package:bestfin/features/backup/domain/usecases/export_csv.dart';
 import 'package:bestfin/features/backup/domain/usecases/export_json.dart';
@@ -371,15 +372,17 @@ class BackupScreen extends Screen {
 
   /// Todo arquivo SQLite começa com "SQLite format 3\0" — barra restaurações
   /// de arquivos que não são banco antes de sobrescrever nada.
+  ///
+  /// A checagem da assinatura sozinha não basta: um arquivo truncado (header
+  /// mágico + zeros, sem página válida) passava por aqui e só estourava
+  /// depois, na abertura, com `SqliteException(26): file is not a database`
+  /// no `PRAGMA journal_mode = WAL`. [inspectSqliteBytes] valida também
+  /// tamanho mínimo e page size.
   static void _assertSqliteHeader(List<int> bytes) {
-    const header = 'SQLite format 3';
-    if (bytes.length < header.length + 1) {
-      throw const FormatException('Arquivo pequeno demais para ser um banco.');
-    }
-    final actual = String.fromCharCodes(bytes.take(header.length));
-    if (actual != header) {
+    if (inspectSqliteBytes(bytes) != SqliteFileState.valid) {
       throw const FormatException(
-        'O arquivo não é um banco SQLite válido (assinatura não confere).',
+        'O arquivo não é um banco SQLite válido (truncado ou assinatura não '
+        'confere).',
       );
     }
   }

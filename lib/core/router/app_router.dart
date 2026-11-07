@@ -454,14 +454,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/sync/mnemonic-display',
         pageBuilder: (context, state) => _page(
           context,
-          MnemonicDisplayScreen(mnemonic: state.extra as String),
+          MnemonicDisplayScreen(backupSecret: state.extra as String),
         ),
       ),
       GoRoute(
         path: '/sync/qr',
         pageBuilder: (context, state) => _page(
           context,
-          IdentityQrScreen(masterKey: state.extra as List<int>),
+          IdentityQrScreen(pairingPayload: state.extra as String),
         ),
       ),
       GoRoute(

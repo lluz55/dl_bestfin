@@ -24,6 +24,10 @@ abstract class SyncTransport {
 
   Uint8List? get masterKey;
 
+  /// Conteúdo do QR de pareamento: `nsec1…` para identidades novas,
+  /// `BESTFIN:1:<hex>` para identidades legadas. Null sem identidade.
+  String? get pairingPayload;
+
   /// Per-relay connection status as of the last (re)connect attempt. Empty
   /// until the first sync call opens the relay websockets.
   Map<String, RelayConnectionInfo> get relayStatuses;
@@ -35,11 +39,14 @@ abstract class SyncTransport {
   /// Load identity from secure storage. Returns null if no identity exists yet.
   Future<SyncIdentity?> loadIdentity();
 
-  /// Generate a new masterKey + mnemonic and persist identity locally.
-  Future<({SyncIdentity identity, String mnemonic})> createIdentity();
+  /// Gera uma nova identidade (raiz `nsec1…`) e persiste localmente.
+  ///
+  /// [backupSecret] é o único backup: o próprio nsec.
+  Future<({SyncIdentity identity, String backupSecret})> createIdentity();
 
-  /// Import identity from a 24-word mnemonic and persist locally.
-  Future<SyncIdentity> importIdentity(String mnemonic);
+  /// Importa uma identidade a partir de `nsec1…`, `BESTFIN:1:<hex>` ou
+  /// mnemônico BIP39 de 24 palavras, e persiste localmente.
+  Future<SyncIdentity> importIdentity(String secret);
 
   Future<void> signOut();
 

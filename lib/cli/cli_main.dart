@@ -3,9 +3,10 @@ import 'dart:io';
 
 import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/core/database/app_database.dart';
+import 'package:bestfin/core/database/db_file_validation.dart';
 import 'package:bestfin/core/intelligence/data/system_one_config.dart';
-import 'package:bestfin/features/sync/data/services/e2e_crypto_service.dart';
 import 'package:bestfin/features/sync/data/services/nostr_sync_service.dart';
+import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/data/services/sync_service.dart';
 import 'package:bestfin/features/transactions/data/repositories/transaction_repository.dart';
 import 'package:bestfin/features/transactions/domain/usecases/get_quick_suggestions.dart';
@@ -92,7 +93,7 @@ Future<int> runCli(List<String> args) async {
         stderr.writeln('keygen: este comando não aceita argumentos.');
         return 2;
       }
-      return _runKeygen();
+      return runKeygen();
     default:
       stderr.writeln('Comando desconhecido: $sub');
       _printHelp();
@@ -269,9 +270,10 @@ Future<int> _runSyncOnce({
 }
 
 /// `bestfin syncd` — daemon headless de sincronização para systemd/módulo
-/// NixOS (task 61). Identidade via `--key-file <path>` (payload BESTFIN:1:
-/// ou mnemônico), em texto plano ou cifrado com SOPS — a descriptografia é
-/// feita pelo próprio daemon via `sops -d`. Exit codes: 0 ok, 1 erro, 2 uso.
+/// NixOS (task 61). Identidade via `--key-file <path>` (`nsec1…`,
+/// `BESTFIN:1:<hex>` ou mnemônico), em texto plano ou cifrado com SOPS — a
+/// descriptografia é feita pelo próprio daemon via `sops -d`. Exit codes:
+/// 0 ok, 1 erro, 2 uso.
 Future<int> _runSyncDaemon({
   String? dbOverride,
   List<String> extra = const [],
@@ -304,9 +306,23 @@ Future<int> _runSyncDaemon({
   return runSyncDaemon(db: _openDb(dbPath), keyFile: keyFile);
 }
 
-int _runKeygen() {
-  final identity = E2ECryptoService.generateIdentity();
-  stdout.writeln(E2ECryptoService.masterKeyToQrPayload(identity.masterKey));
+/// `bestfin keygen` — gera uma identidade nova com raiz `nsec1…`.
+///
+/// stdout recebe exatamente uma linha com o nsec (para
+/// `bestfin keygen > sync.nsec`); npub/pubkey e o aviso de backup único vão
+/// para stderr, sem repetir o material secreto.
+Future<int> runKeygen({StringSink? out, StringSink? err}) async {
+  final stdoutSink = out ?? stdout;
+  final stderrSink = err ?? stderr;
+  final material = await generateNsecIdentity();
+  stdoutSink.writeln(material.backupSecret);
+  stderrSink
+    ..writeln('npub:   ${material.npub}')
+    ..writeln('pubkey: ${material.pubkeyHex}')
+    ..writeln(
+      'Guarde o nsec acima em local seguro: é o único backup da identidade. '
+      'Quem tiver essa chave acessa seus dados sincronizados.',
+    );
   return 0;
 }
 
@@ -322,7 +338,7 @@ Uso:
   bestfin sync [--db <caminho>]             Sincroniza uma vez e sai (scripts)
   bestfin syncd --key-file <path>           Daemon headless de sync (systemd);
                                             arquivo de chave plano ou SOPS-criptografado
-  bestfin keygen                            Gera uma identidade para syncd
+  bestfin keygen                            Gera uma identidade nsec1… para syncd
   bestfin --help                            Mostra esta ajuda
 
 Áreas disponíveis em "bestfin tui <área>":
@@ -453,6 +469,20 @@ AppDatabase _openDb(String dbPath) {
   // Garante diretório existe
   final dir = Directory(p.dirname(dbPath));
   if (!dir.existsSync()) dir.createSync(recursive: true);
+
+  // Arquivo truncado/lixo (restauração interrompida, cópia parcial) só é
+  // detectado pelo SQLite no primeiro acesso à página 1 — o
+  // `PRAGMA journal_mode = WAL` abaixo — e vira
+  // `SqliteException(26): file is not a database`. Põe de lado e segue com um
+  // banco novo em vez de derrubar a TUI/CLI.
+  if (inspectSqliteFile(file) == SqliteFileState.notADatabase) {
+    final moved = quarantineInvalidDatabase(dbPath);
+    stderr.writeln(
+      'Banco inválido em $dbPath (não é um arquivo SQLite).\n'
+      '${moved == null ? 'Não foi possível movê-lo de lado.' : 'Movido para: ${moved.path}'}\n'
+      'Um banco novo será criado.',
+    );
+  }
 
   // No Linux, banco é em texto claro — não usa DbEncryption.
   // Usa busy_timeout para não travar se a GUI estiver aberta.

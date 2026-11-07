@@ -288,7 +288,10 @@
             # linux/flutter/ephemeral/ é regenerado pelo próprio `flutter
             # build` a cada execução (ver linux/.gitignore) — se entrar no
             # find, o bundle nunca fica "fresco" e todo `nix run` recompila.
-            STALE="$(find lib pubspec.yaml pubspec.lock linux -type f -newer "$BUNDLE" -not -path 'linux/flutter/ephemeral/*' 2>/dev/null | head -n1)"
+            # `-print -quit` (e não `| head -n1`): sob `set -o pipefail` o find
+            # levaria SIGPIPE do head e o script sairia 141, sem mensagem,
+            # sempre que houvesse 2+ arquivos stale.
+            STALE="$(find lib pubspec.yaml pubspec.lock linux -type f -newer "$BUNDLE" -not -path 'linux/flutter/ephemeral/*' -print -quit 2>/dev/null)"
             if [ -z "$STALE" ]; then
               NEEDS_BUILD=0
             fi
@@ -300,24 +303,29 @@
           BIN="$BUNDLE"
         '';
 
+        # O embedder GTK precisa de um contexto EGL mesmo para subcomandos que
+        # nunca abrem janela (`tui`, `add`, `sync`, `syncd`, `--help`): o Dart
+        # só roda depois que o FlView é criado. Xvfb resolve o display, mas não
+        # oferece EGL/DRI — em máquina headless (sem /run/opengl-driver, ex:
+        # n100) o app aborta com "No provider of eglGetPlatformDisplayEXT
+        # found". Mesa em llvmpipe (software) cobre isso sem GPU.
+        headlessGlExports = ''
+          export LD_LIBRARY_PATH="${pkgs.mesa}/lib:${pkgs.libglvnd}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export __EGL_VENDOR_LIBRARY_DIRS="''${__EGL_VENDOR_LIBRARY_DIRS:-${pkgs.mesa}/share/glvnd/egl_vendor.d}"
+          export LIBGL_ALWAYS_SOFTWARE=1
+          export GALLIUM_DRIVER=llvmpipe
+        '';
+
         bestfinApp = {
           type = "app";
           program = "${pkgs.writeShellScriptBin "bestfin-app" ''
             set -euo pipefail
 
-            # `keygen` não depende do Flutter, do banco ou de uma sessão
-            # gráfica. Intercepte-o antes de compilar/iniciar o embedder GTK,
-            # permitindo uso em SSH, systemd e outros ambientes headless.
-            if [ "''${1:-}" = "keygen" ]; then
-              if [ "$#" -ne 1 ]; then
-                echo "keygen: este comando não aceita argumentos." >&2
-                exit 2
-              fi
-              KEY="$(${pkgs.openssl}/bin/openssl rand -hex 32 | ${pkgs.coreutils}/bin/tr '[:lower:]' '[:upper:]')"
-              printf 'BESTFIN:1:%s\n' "$KEY"
-              exit 0
-            fi
-
+            # Nenhum subcomando é interceptado aqui — `keygen` inclusive:
+            # quem gera a identidade é o próprio binário (uma linha `nsec1…`
+            # em stdout), então o formato nunca diverge do resto da CLI. O
+            # caminho headless abaixo (Xvfb + Mesa llvmpipe) já cobre SSH,
+            # systemd e outros ambientes sem sessão gráfica.
             ${ensureFreshBundleScript}
             # path_provider_linux chama `xdg-user-dir` para resolver o
             # diretório de documentos. Sem isso no PATH, lança
@@ -336,6 +344,17 @@
             # wl_surface, depois), nunca cai para o fallback x11 da lista.
             # Por isso é atribuição direta, não "''${GDK_BACKEND:-x11}".
             export GDK_BACKEND=x11
+
+            # Sem sessão gráfica (SSH, TTY puro, systemd), o embedder GTK
+            # aborta com "cannot open display" ANTES de o Dart despachar o
+            # subcomando — vale até para `tui`/`add`/`sync`/`syncd`/`--help`,
+            # que nunca abrem janela. Xvfb fornece um display privado (com
+            # Mesa llvmpipe, quando não há GL de hardware) e o processo
+            # continua usando o stdin/stdout reais do terminal.
+            if [ -z "''${DISPLAY:-}" ] && [ -z "''${WAYLAND_DISPLAY:-}" ]; then
+              ${headlessGlExports}
+              exec ${pkgs.xvfb-run}/bin/xvfb-run -a "$BIN" "$@"
+            fi
             exec "$BIN" "$@"
           ''}/bin/bestfin-app";
         };
@@ -390,6 +409,16 @@
             # cai para o fallback x11 da lista. Por isso aqui é atribuição
             # direta, não "''${GDK_BACKEND:-x11}".
             export GDK_BACKEND=x11
+
+            # Mesmo motivo do apps.bestfin: sem DISPLAY/WAYLAND_DISPLAY, o
+            # GTK não inicializa e o subcomando nunca chega ao Dart. Xvfb dá
+            # o display privado que o embedder exige (com Mesa llvmpipe em
+            # máquinas sem GL), sem tirar o stdin/stdout do terminal (TTY,
+            # SSH, systemd).
+            if [ -z "''${DISPLAY:-}" ] && [ -z "''${WAYLAND_DISPLAY:-}" ]; then
+              ${headlessGlExports}
+              exec ${pkgs.xvfb-run}/bin/xvfb-run -a "$BIN" tui "$@"
+            fi
             exec "$BIN" tui "$@"
           ''}/bin/bestfin-tui";
         };

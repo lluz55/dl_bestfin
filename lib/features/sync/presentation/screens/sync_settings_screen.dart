@@ -30,7 +30,8 @@ class SyncSettingsScreen extends ConsumerWidget {
       backgroundColor: cs.surface,
       appBar: const AppPageAppBar(
         title: 'Sincronização',
-        infoDescription: 'Configure a sincronização E2E criptografada entre seus dispositivos usando relays Nostr. Seus dados financeiros permanecem privados.',
+        infoDescription:
+            'Configure a sincronização E2E criptografada entre seus dispositivos usando relays Nostr. Seus dados financeiros permanecem privados.',
         infoFeatures: [
           'Criptografia de ponta a ponta (AES-256-GCM)',
           'Sincronização automática em tempo real',
@@ -126,9 +127,9 @@ class SyncSettingsScreen extends ConsumerWidget {
   }
 
   void _showQr(BuildContext context, WidgetRef ref) {
-    final masterKey = ref.read(nostrSyncServiceProvider).masterKey;
-    if (masterKey == null) return;
-    context.push('/sync/qr', extra: masterKey as List<int>);
+    final payload = ref.read(nostrSyncServiceProvider).pairingPayload;
+    if (payload == null) return;
+    context.push('/sync/qr', extra: payload);
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
@@ -138,7 +139,7 @@ class SyncSettingsScreen extends ConsumerWidget {
         title: const Text('Remover identidade?'),
         content: const Text(
           'Seus dados locais serão mantidos. Você precisará importar '
-          'o mnemônico novamente para sincronizar.',
+          'a chave de recuperação novamente para sincronizar.',
         ),
         actions: [
           TextButton(
@@ -407,6 +408,16 @@ class _IdentityTile extends StatelessWidget {
   String get _shortKey =>
       '${identity.publicKey.substring(0, 8)}...${identity.publicKey.substring(56)}';
 
+  /// Exibe a pubkey em NIP-19 quando conhecida (identidades carregadas por
+  /// esta versão); identidades legadas continuam mostrando o hex.
+  String get _displayKey {
+    final npub = identity.npub;
+    if (npub == null) return _shortKey;
+    return '${npub.substring(0, 12)}…${npub.substring(npub.length - 10)}';
+  }
+
+  String get _copyValue => identity.npub ?? identity.publicKey;
+
   @override
   Widget build(BuildContext context) {
     return ListTile(
@@ -423,13 +434,13 @@ class _IdentityTile extends StatelessWidget {
       ),
       subtitle: GestureDetector(
         onTap: () {
-          Clipboard.setData(ClipboardData(text: identity.publicKey));
+          Clipboard.setData(ClipboardData(text: _copyValue));
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Chave pública copiada')),
           );
         },
         child: Text(
-          _shortKey,
+          _displayKey,
           style: tt.bodySmall?.copyWith(
             color: cs.onSurfaceVariant,
             fontFamily: 'monospace',

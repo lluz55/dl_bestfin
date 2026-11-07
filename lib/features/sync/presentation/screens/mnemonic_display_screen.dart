@@ -6,9 +6,10 @@ import 'package:bestfin/core/utils/secure_screen.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 
 class MnemonicDisplayScreen extends StatefulWidget {
-  final String mnemonic;
+  /// `nsec1…` (identidade nova) ou mnemônico de 24 palavras (legada).
+  final String backupSecret;
 
-  const MnemonicDisplayScreen({super.key, required this.mnemonic});
+  const MnemonicDisplayScreen({super.key, required this.backupSecret});
 
   @override
   State<MnemonicDisplayScreen> createState() => _MnemonicDisplayScreenState();
@@ -18,7 +19,8 @@ class _MnemonicDisplayScreenState extends State<MnemonicDisplayScreen> {
   bool _confirmed = false;
   bool _copied = false;
 
-  List<String> get _words => widget.mnemonic.split(' ');
+  List<String> get _words => widget.backupSecret.split(' ');
+  bool get _isMnemonic => _words.length == 24;
 
   @override
   void initState() {
@@ -33,7 +35,7 @@ class _MnemonicDisplayScreenState extends State<MnemonicDisplayScreen> {
   }
 
   Future<void> _copy() async {
-    await SecureClipboard.copyTemporarily(widget.mnemonic);
+    await SecureClipboard.copyTemporarily(widget.backupSecret);
     if (!mounted) return;
     setState(() => _copied = true);
     Future.delayed(const Duration(seconds: 2), () {
@@ -50,7 +52,7 @@ class _MnemonicDisplayScreenState extends State<MnemonicDisplayScreen> {
       canPop: false,
       child: Scaffold(
         backgroundColor: cs.surface,
-        appBar: const AppPageAppBar(title: 'Frase de recuperação'),
+        appBar: const AppPageAppBar(title: 'Chave de recuperação'),
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -59,13 +61,13 @@ class _MnemonicDisplayScreenState extends State<MnemonicDisplayScreen> {
               Icon(Icons.key_rounded, size: 56, color: cs.primary),
               const SizedBox(height: 12),
               Text(
-                'Guarde suas 24 palavras',
+                'Guarde sua chave de recuperação',
                 textAlign: TextAlign.center,
                 style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               Text(
-                'Esta frase é a única forma de recuperar seus dados se você esquecer a senha. '
+                'Esta chave é a única forma de recuperar seus dados se você esquecer a senha. '
                 'Anote em papel e guarde em local seguro. Não compartilhe com ninguém.',
                 textAlign: TextAlign.center,
                 style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
@@ -80,55 +82,65 @@ class _MnemonicDisplayScreenState extends State<MnemonicDisplayScreen> {
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   children: [
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            childAspectRatio: 2.8,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
-                          ),
-                      itemCount: _words.length,
-                      itemBuilder: (context, i) {
-                        return Container(
-                          decoration: BoxDecoration(
-                            color: cs.surface,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: cs.outline.withValues(alpha: 0.5),
+                    if (_isMnemonic)
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              childAspectRatio: 2.8,
+                              crossAxisSpacing: 8,
+                              mainAxisSpacing: 8,
                             ),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            children: [
-                              Text(
-                                '${i + 1}.',
-                                style: tt.labelSmall?.copyWith(
-                                  color: cs.onSurfaceVariant,
-                                  fontSize: 10,
-                                ),
+                        itemCount: _words.length,
+                        itemBuilder: (context, i) {
+                          return Container(
+                            decoration: BoxDecoration(
+                              color: cs.surface,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: cs.outline.withValues(alpha: 0.5),
                               ),
-                              const SizedBox(width: 3),
-                              Expanded(
-                                child: Text(
-                                  _words[i],
-                                  style: tt.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 11,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              children: [
+                                Text(
+                                  '${i + 1}.',
+                                  style: tt.labelSmall?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                    fontSize: 10,
                                   ),
-                                  overflow: TextOverflow.ellipsis,
                                 ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                                const SizedBox(width: 3),
+                                Expanded(
+                                  child: Text(
+                                    _words[i],
+                                    style: tt.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 11,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      )
+                    else
+                      SelectableText(
+                        widget.backupSecret,
+                        style: tt.bodyMedium?.copyWith(
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
                       onPressed: _copy,
@@ -136,7 +148,11 @@ class _MnemonicDisplayScreenState extends State<MnemonicDisplayScreen> {
                         _copied ? Icons.check : Icons.copy_outlined,
                         size: 18,
                       ),
-                      label: Text(_copied ? 'Copiado!' : 'Copiar frase'),
+                      label: Text(
+                        _copied
+                            ? 'Copiado!'
+                            : (_isMnemonic ? 'Copiar frase' : 'Copiar nsec'),
+                      ),
                     ),
                   ],
                 ),
@@ -158,7 +174,7 @@ class _MnemonicDisplayScreenState extends State<MnemonicDisplayScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Se perder esta frase e esquecer a senha, seus dados não poderão ser recuperados.',
+                        'Se perder esta chave e esquecer a senha, seus dados não poderão ser recuperados.',
                         style: tt.bodySmall?.copyWith(
                           color: cs.onErrorContainer,
                         ),
@@ -172,7 +188,7 @@ class _MnemonicDisplayScreenState extends State<MnemonicDisplayScreen> {
                 value: _confirmed,
                 onChanged: (v) => setState(() => _confirmed = v ?? false),
                 title: Text(
-                  'Confirmo que salvei minha frase de recuperação em local seguro.',
+                  'Confirmo que salvei minha chave de recuperação em local seguro.',
                   style: tt.bodyMedium,
                 ),
                 contentPadding: EdgeInsets.zero,

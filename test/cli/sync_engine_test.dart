@@ -47,18 +47,22 @@ class FakeTransport implements SyncTransport {
   @override
   Uint8List? get masterKey => null;
 
+  @override
+  String? get pairingPayload => null;
+
   Future<void> startLiveSync() async {}
 
   @override
   Future<SyncIdentity?> loadIdentity() async => identity;
 
   @override
-  Future<({SyncIdentity identity, String mnemonic})> createIdentity() async {
-    return (identity: identity!, mnemonic: 'x');
+  Future<({SyncIdentity identity, String backupSecret})>
+  createIdentity() async {
+    return (identity: identity!, backupSecret: 'x');
   }
 
   @override
-  Future<SyncIdentity> importIdentity(String mnemonic) async => identity!;
+  Future<SyncIdentity> importIdentity(String secret) async => identity!;
 
   @override
   Future<void> signOut() async {}

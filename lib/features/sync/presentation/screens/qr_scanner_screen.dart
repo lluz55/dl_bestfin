@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
-import 'package:bestfin/features/sync/data/services/e2e_crypto_service.dart';
+import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/presentation/providers/sync_provider.dart';
 
 class QrScannerScreen extends ConsumerStatefulWidget {
@@ -31,14 +31,16 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
 
   Future<void> _onDetect(BarcodeCapture capture) async {
     if (_processing) return;
-    String? mnemonic;
+    String? secret;
     for (final barcode in capture.barcodes) {
       final raw = barcode.rawValue;
       if (raw == null || raw.trim().isEmpty) continue;
-      mnemonic = E2ECryptoService.qrPayloadToMnemonic(raw);
-      if (mnemonic != null) break;
+      if (isIdentityToken(raw)) {
+        secret = raw.trim();
+        break;
+      }
     }
-    if (mnemonic == null) {
+    if (secret == null) {
       // Só sinaliza erro se algum código foi realmente lido — caso contrário é
       // apenas um frame sem QR e a câmera continua tentando.
       if (capture.barcodes.isNotEmpty && mounted && _error == null) {
@@ -58,7 +60,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
     unawaited(_controller.stop());
 
     try {
-      await ref.read(nostrSyncServiceProvider).importIdentity(mnemonic);
+      await ref.read(nostrSyncServiceProvider).importIdentity(secret);
       if (mounted) context.go('/sync');
     } catch (e) {
       if (!mounted) return;
@@ -178,7 +180,13 @@ class _ViewfinderPainter extends CustomPainter {
     final h = size.height;
 
     // top-left
-    canvas.drawArc(const Rect.fromLTWH(0, 0, r * 2, r * 2), 3.14, 1.57, false, paint);
+    canvas.drawArc(
+      const Rect.fromLTWH(0, 0, r * 2, r * 2),
+      3.14,
+      1.57,
+      false,
+      paint,
+    );
     canvas.drawLine(const Offset(r, 0), const Offset(cornerLen, 0), paint);
     canvas.drawLine(const Offset(0, r), const Offset(0, cornerLen), paint);
 

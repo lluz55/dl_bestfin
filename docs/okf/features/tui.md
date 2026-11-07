@@ -50,7 +50,7 @@ o `main()` despacha subcomandos para `runCli` **antes** de
 | `lib/cli/bulk_parser.dart` | Parser das linhas do "Lançar em lote" (`descrição; valor [; data]`) |
 | `lib/cli/llm_bridge.dart` | Refinamento opcional da extração + chat/insights em streaming via llama-server (só se `ready`) |
 | `lib/cli/tui/term.dart` | Toolkit de terminal ANSI (teclas, menus, formulários, tabela, pager, QR) |
-| `lib/cli/tui/qr.dart` | Renderiza o payload de pareamento `BESTFIN:1:<hex>` em meios-blocos ANSI |
+| `lib/cli/tui/qr.dart` | Renderiza o QR de pareamento (`nsec1…` ou o payload legado `BESTFIN:1:<hex>`) em meios-blocos ANSI |
 | `lib/cli/tui/sync_engine.dart` | `TuiSyncEngine` — sync residente (live + debounce de fila + poll) e `TuiSyncState` |
 | `lib/cli/tui/context.dart` | Container de dependências (repositórios + engine de sync) |
 | `lib/cli/tui/tui_app.dart` | Menu principal, `resolveArea` (prefixo sem acento) |
@@ -69,8 +69,10 @@ o `main()` despacha subcomandos para `runCli` **antes** de
   Sem identidade fica inativo: TUI 100% offline, como antes. A tela de
   Sincronização usa o engine da sessão (status ao vivo de relays e
   presença de dispositivos) e exibe o **QR de pareamento no terminal**
-  (payload `BESTFIN:1:<hex>` da task 80); a importação aceita mnemônico
-  **ou** payload `BESTFIN:1:…` colado.
+  (a raiz `nsec1…` para identidades novas, ou o payload legado
+  `BESTFIN:1:<hex>` da task 80); a importação aceita `nsec1…`, mnemônico
+  de 24 palavras **ou** payload `BESTFIN:1:…` colado (`isIdentityToken`
+  em `lib/cli/tui/screens/sync_screen.dart`).
 - **`bestfin sync`:** one-shot para scripts/cron — mesmo pipeline sem TUI,
   imprime resumo e sai (0 ok, 1 sem identidade/erro, 2 uso inválido).
 - **Paridade de lançamentos (task 58):** wizard e `bestfin add` usam o

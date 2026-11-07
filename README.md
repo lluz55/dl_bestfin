@@ -71,11 +71,18 @@ BESTFIN_SYNC_KEYFILE=/run/secrets/bestfin-sync.key bestfin syncd   # via env
 ```
 
 O **key-file** pode estar em texto plano **ou cifrado com SOPS** (YAML/JSON
-contendo `identity: BESTFIN:1:<hex>` ou um mnemônico BIP39 de 24 palavras) —
-o daemon detecta o formato e descriptografa in-process via `sops -d`,
+contendo `identity: nsec1…`, `BESTFIN:1:<hex>` ou um mnemônico BIP39 de 24
+palavras) — o daemon detecta o formato e descriptografa in-process via `sops -d`,
 usando `SOPS_AGE_KEY_FILE` / `SOPS_AGE_KEY` (mesmo mecanismo do devShell e do
 sops-nix). O conteúdo descriptografado fica só em memória: nada é logado nem
 gravado no secure storage do app.
+
+Para gerar uma identidade **nova** (um household novo, não o atual):
+
+```bash
+bestfin keygen > sync.nsec   # stdout = exatamente uma linha nsec1…
+                             # stderr = npub, pubkey e o aviso de backup único
+```
 
 Exit codes: `0` shutdown gracioso (SIGTERM/SIGINT), `1` erro de runtime,
 `2` uso inválido (sem chave). O logging é uma linha por evento, pronta para
@@ -83,79 +90,57 @@ Exit codes: `0` shutdown gracioso (SIGTERM/SIGINT), `1` erro de runtime,
 
 ### Subindo o `syncd` como serviço NixOS (via `sops-nix`)
 
-O `flake.nix` expõe `packages.bestfin` (mesmo binário da GUI/TUI), então dá
-para rodar `bestfin syncd` direto em um módulo NixOS sem precisar clonar o
-repositório. A identidade entra via SOPS — o `sops-nix` descriptografa o
-key-file a partir de `secrets.nix` e injeta no serviço.
+O `flake.nix` expõe `packages.bestfin` (mesmo binário da GUI/TUI) e o módulo
+`nixosModules.bestfin-syncd`, que já cuida do usuário de sistema, do SQLite em
+`/var/lib/bestfin-syncd`, do `xvfb-run` (o embedder GTK inicializa antes do
+dispatch da CLI) e do hardening do unit.
+
+Dois modos de identidade — em ambos o valor é a raiz da **mesma identidade do
+household**: `nsec1…`, o payload `BESTFIN:1:<64 hex>` ou o mnemônico BIP39 de 24
+palavras, que você exporta em `bestfin tui` › Sincronização › QR de pareamento
+(um `keygen` gera uma identidade **nova**, com pubkey nova: ela não enxerga os
+dados já publicados pelo household atual):
+
+| Modo | `keyFile` | Precisa de `sops` no unit |
+|---|---|---|
+| **sops-nix (recomendado)** | `.path` de um `sops.secrets` — decifrado no boot | não (segredo chega em texto plano) |
+| arquivo cifrado lido direto | YAML/JSON cifrado com `identity: nsec1…` / `BESTFIN:1:…` | sim — o daemon roda `sops -d` |
 
 ```nix
 # flake.nix do seu sistema
-inputs.bestfin.url = "github:<user>/bestfin";
+inputs.bestfin.url = "github:<user>/dl_bestfin";
 inputs.sops-nix.url = "github:Mic92/sops-nix";
-# (use um nixpkgs estável compatível com a versão que o bestfin fixa)
 
 # configuration.nix
-{ pkgs, inputs, ... }: {
-  imports = [ inputs.sops-nix.nixosModules.sops ];
+{ config, inputs, ... }: {
+  imports = [
+    inputs.sops-nix.nixosModules.sops
+    inputs.bestfin.nixosModules.bestfin-syncd
+  ];
 
-  sops.secrets.bestfin-sync-key = {
-    # key-file cifrado com SOPS — pode ser YAML/JSON contendo
-    # `identity: BESTFIN:1:<hex>` ou um mnemônico BIP39 de 24 palavras.
-    sopsFile = ./secrets/bestfin-sync.enc.yaml;
-    # Garante /run/secrets/bestfin-sync-key com permissões 0400 só para
-    # o usuário/grupo do serviço.
+  # secrets.yaml: nostr → dl-bestfin: "nsec1…", "BESTFIN:1:<64 hex>" ou mnemônico
+  sops.secrets."nostr/dl-bestfin" = {
     owner = "bestfin-syncd";
     group = "bestfin-syncd";
     mode = "0400";
+    restartUnits = [ "bestfin-syncd.service" ];
   };
 
-  nixpkgs.overlays = [
-    (final: prev: {
-      bestfin = inputs.bestfin.packages.${final.system}.bestfin;
-    })
-  ];
+  services.bestfin-syncd = {
+    enable = true;
+    keyFile = config.sops.secrets."nostr/dl-bestfin".path;
 
-  environment.systemPackages = [ pkgs.bestfin ];
-
-  users.users.bestfin-syncd = {
-    isSystemUser = true;
-    group = "bestfin-syncd";
-    home = "/var/lib/bestfin-syncd";
-    createHome = true;
-  };
-  users.groups.bestfin-syncd = { };
-
-  systemd.services.bestfin-syncd = {
-    description = "BestFin sync daemon (Nostr, serverless E2E)";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "network-online.target" ];
-    wants = [ "network-online.target" ];
-
-    serviceConfig = {
-      Type = "simple";
-      User = "bestfin-syncd";
-      Group = "bestfin-syncd";
-      ExecStart = "${pkgs.bestfin}/bin/bestfin syncd";
-      # Variável de ambiente lida pelo syncd (também aceito via
-      # --key-file, mas env mantém o unit limpo de caminhos do Nix store).
-      Environment = "BESTFIN_SYNC_KEYFILE=/run/secrets/bestfin-sync-key";
-      Restart = "on-failure";
-      RestartSec = "5s";
-      # Hardening padrão para serviço de sync — sem necessidade de rede
-      # privilegiada, sem acesso ao /home, journald captura toda a saída.
-      NoNewPrivileges = true;
-      ProtectSystem = "strict";
-      ProtectHome = true;
-      PrivateTmp = true;
-    };
+    # Modo 2 — arquivo cifrado lido pelo próprio daemon: troque `keyFile`
+    # pelo caminho do .enc.yaml e habilite:
+    #   sops = { enable = true; ageKeyFile = config.sops.secrets."age-key".path; };
+    # A chave age não pode morar em /home (o unit roda com ProtectHome).
   };
 }
 ```
 
-Depois de aplicar, o daemon roda como `bestfin-syncd.bestfin-syncd` com a
-chave em `/run/secrets/bestfin-sync-key` (efêmero, decifrada na boot pelo
-`sops-nix`), sincronizando continuamente contra os relays configurados.
-Logs em `journalctl -u bestfin-syncd -f`.
+Depois de aplicar, a chave vive em `/run/secrets/nostr/dl-bestfin` (efêmera,
+decifrada no boot pelo `sops-nix`) e o daemon sincroniza continuamente contra
+os relays configurados. Logs em `journalctl -u bestfin-syncd -f`.
 
 ## Interface de Terminal (TUI)
 
@@ -186,3 +171,20 @@ use cases da GUI, então entram normalmente na fila de sincronização.
 
 Opções úteis: `--db <caminho>` aponta para outro `bestfin.sqlite`;
 `BESTFIN_TUI=0` força o modo não interativo em scripts.
+
+**Sem sessão gráfica (SSH, TTY puro, systemd):** o embedder GTK do Linux exige
+um contexto EGL mesmo para comandos que nunca abrem janela (`tui`, `add`,
+`sync`, `syncd`, `--help`) — o Dart só roda depois que o `FlView` é criado.
+Os apps do flake detectam a ausência de `DISPLAY`/`WAYLAND_DISPLAY` e reexecutam
+o binário sob `xvfb-run` com Mesa em `llvmpipe` (software, sem GPU). O
+stdin/stdout continuam sendo os do seu terminal, então a TUI funciona normal:
+
+```bash
+nix run .#bestfin -- tui      # headless-safe: Xvfb + llvmpipe automáticos
+nix run .#tui                 # atalho equivalente
+nix run .#bestfin -- add "mercado 50"   # idem para os demais subcomandos
+```
+
+Em sessão gráfica nada muda (Xvfb não é usado). O mesmo vale para o unit do
+`syncd`: o módulo NixOS já exporta `LD_LIBRARY_PATH`/`__EGL_VENDOR_LIBRARY_DIRS`
+do Mesa e `LIBGL_ALWAYS_SOFTWARE=1`.

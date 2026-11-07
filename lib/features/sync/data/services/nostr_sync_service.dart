@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:dart_nostr/dart_nostr.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -10,12 +11,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bestfin/core/constants/app_info.dart';
 import 'package:bestfin/core/database/app_database.dart';
 import 'package:bestfin/features/sync/data/services/e2e_crypto_service.dart';
+import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/data/services/sync_transport.dart';
 import 'package:bestfin/features/sync/domain/models/app_update_info.dart';
 
 const _encMasterKeyKey = 'nostr_encrypted_master_key';
 const _kdfSaltKey = 'nostr_kdf_salt';
 const _localDeviceIdKey = 'sync_local_device_id';
+
+// Kind of identity root (`nsec`/`legacy`) and, for nsec identities, the nsec
+// itself wrapped with the same KEK as the master key. Legacy identities keep
+// deriving the Nostr key from the master key, so their stored data is
+// unchanged.
+const _identityKindKey = 'nostr_identity_kind';
+const _encIdentityBackupKey = 'nostr_encrypted_identity_backup';
 
 // SharedPreferences key holding the user's custom relay list (List<String>).
 // Absent/empty means "use defaultRelays". Persisted independently of the
@@ -78,6 +87,7 @@ class NostrSyncService implements SyncTransport {
   Uint8List? _masterKey;
   NostrKeyPairs? _keyPair;
   SyncIdentity? _identity;
+  SyncKeyMaterial? _keyMaterial;
   Nostr? _nostr;
   bool _relaysInitialized = false;
 
@@ -139,6 +149,9 @@ class NostrSyncService implements SyncTransport {
   Uint8List? get masterKey => _masterKey;
 
   @override
+  String? get pairingPayload => _keyMaterial?.pairingPayload;
+
+  @override
   Map<String, RelayConnectionInfo> get relayStatuses =>
       Map.unmodifiable(_relayStatuses);
 
@@ -171,16 +184,25 @@ class NostrSyncService implements SyncTransport {
         kdfSalt,
       );
       final masterKey = await E2ECryptoService.decryptMasterKey(kek, encMK);
+      final material = await _loadIdentityMaterial(kek, masterKey);
       // Legacy install wrapped with the old fixed password: re-wrap with a
       // fresh random per-device secret now that we could open it.
       if (kekSecret == null) {
         try {
-          await _persistEncryptedMasterKey(masterKey);
+          await _persistIdentity(material);
         } catch (e) {
           debugPrint('[Sync] Migração da KEK legada falhou (não fatal): $e');
         }
       }
-      return _restoreIdentity(masterKey);
+      return _restoreIdentity(material);
+    } on FormatException catch (e, st) {
+      // Stored identity is inconsistent (e.g. nsec missing/corrupt or not
+      // matching the stored master key). Purge so the user can re-import.
+      debugPrint(
+        '[Sync] loadIdentity: identidade inválida, removendo. $e\n$st',
+      );
+      await _purgeIdentityStorage();
+      return null;
     } on Exception catch (e, st) {
       // Storage failure (e.g. keyring unavailable on Linux) — log but do not
       // delete the stored keys, since they may be recoverable in a later session.
@@ -191,36 +213,67 @@ class NostrSyncService implements SyncTransport {
     } catch (e, st) {
       // Decryption error — stored keys are corrupted; purge and start fresh.
       debugPrint('[Sync] loadIdentity: chave corrompida, removendo. $e\n$st');
-      try {
-        await _storage.delete(key: _encMasterKeyKey);
-        await _storage.delete(key: _kdfSaltKey);
-      } catch (_) {}
+      await _purgeIdentityStorage();
       return null;
     }
   }
 
-  @override
-  Future<({SyncIdentity identity, String mnemonic})> createIdentity() async {
-    final (:mnemonic, :masterKey) = E2ECryptoService.generateIdentity();
-    final identity = await _activateIdentity(masterKey);
-    return (identity: identity, mnemonic: mnemonic);
+  /// Reconstrói o material da identidade a partir do que está no secure
+  /// storage. Identidades nsec persistem o próprio nsec (cifrado com a KEK);
+  /// legadas continuam derivando tudo da masterKey.
+  Future<SyncKeyMaterial> _loadIdentityMaterial(
+    SecretKey kek,
+    Uint8List masterKey,
+  ) async {
+    final rawKind = await _storage.read(key: _identityKindKey);
+    final encBackup = await _storage.read(key: _encIdentityBackupKey);
+    // A backup presente já identifica uma identidade nsec — cobre uma
+    // gravação interrompida entre a masterKey e o campo de kind.
+    final kind = SyncIdentityKind.values.firstWhere(
+      (k) => k.name == rawKind,
+      orElse: () =>
+          encBackup != null ? SyncIdentityKind.nsec : SyncIdentityKind.legacy,
+    );
+    if (kind != SyncIdentityKind.nsec) {
+      return legacyIdentityFromMasterKey(masterKey);
+    }
+
+    if (encBackup == null) {
+      throw const FormatException('identidade nsec sem backup');
+    }
+    final backupBytes = await E2ECryptoService.decryptMasterKey(kek, encBackup);
+    final material = await parseIdentity(utf8.decode(backupBytes));
+    if (!listEquals(material.masterKey, masterKey)) {
+      throw const FormatException(
+        'nsec armazenado não corresponde à masterKey',
+      );
+    }
+    return material;
   }
 
   @override
-  Future<SyncIdentity> importIdentity(String mnemonic) async {
-    final masterKey = E2ECryptoService.mnemonicToMasterKey(mnemonic);
-    return _activateIdentity(masterKey);
+  Future<({SyncIdentity identity, String backupSecret})>
+  createIdentity() async {
+    final material = await generateNsecIdentity();
+    final identity = await _activateIdentity(material);
+    return (identity: identity, backupSecret: material.backupSecret);
   }
 
-  /// Ativa uma identidade a partir da masterKey já em memória — SEM tocar no
-  /// armazenamento seguro nem persistir nada. Usado pelo daemon headless
-  /// (`bestfin syncd --key-file`), que recebe a chave por arquivo gerenciado
-  /// externamente (ex: SOPS) e não deve gravá-la em lugar nenhum.
+  @override
+  Future<SyncIdentity> importIdentity(String secret) async {
+    return _activateIdentity(await parseIdentity(secret));
+  }
+
+  /// Ativa uma identidade já resolvida (nsec ou legada) a partir do material
+  /// em memória — SEM tocar no armazenamento seguro nem persistir nada. Usado
+  /// pelo daemon headless (`bestfin syncd --key-file`), que recebe a chave por
+  /// arquivo gerenciado externamente (ex: SOPS) e não deve gravá-la em lugar
+  /// nenhum.
   ///
   /// Como `_identity` fica preenchida, o `loadIdentity()` subsequente do
   /// engine retorna esta identidade (curto-circuito na primeira linha).
-  Future<SyncIdentity> useMasterKey(Uint8List masterKey) {
-    return _restoreIdentity(masterKey);
+  Future<SyncIdentity> useIdentity(SyncKeyMaterial material) {
+    return _restoreIdentity(material);
   }
 
   @override
@@ -229,10 +282,9 @@ class NostrSyncService implements SyncTransport {
     _masterKey = null;
     _keyPair = null;
     _identity = null;
+    _keyMaterial = null;
     _seenDeviceIds.clear();
-    await _storage.delete(key: _encMasterKeyKey);
-    await _storage.delete(key: _kdfSaltKey);
-    await _storage.delete(key: _kekSecretKey);
+    await _purgeIdentityStorage();
     _identityController.add(null);
   }
 
@@ -246,6 +298,7 @@ class NostrSyncService implements SyncTransport {
     _masterKey = null;
     _keyPair = null;
     _identity = null;
+    _keyMaterial = null;
     _seenDeviceIds.clear();
     if (!_identityController.isClosed) _identityController.add(null);
 
@@ -281,13 +334,21 @@ class NostrSyncService implements SyncTransport {
     // (evita corrida com createIdentity/importIdentity do onboarding).
     if (_masterKey == null) {
       try {
-        await _storage.delete(key: _encMasterKeyKey);
-        await _storage.delete(key: _kdfSaltKey);
-        await _storage.delete(key: _kekSecretKey);
+        await _purgeIdentityStorage();
       } catch (e) {
         debugPrint('[Sync] delete storage em segundo plano falhou: $e');
       }
     }
+  }
+
+  Future<void> _purgeIdentityStorage() async {
+    try {
+      await _storage.delete(key: _encMasterKeyKey);
+      await _storage.delete(key: _kdfSaltKey);
+      await _storage.delete(key: _kekSecretKey);
+      await _storage.delete(key: _identityKindKey);
+      await _storage.delete(key: _encIdentityBackupKey);
+    } catch (_) {}
   }
 
   @override
@@ -724,10 +785,8 @@ class NostrSyncService implements SyncTransport {
   /// Returns true when [candidate] is strictly newer than [current], using
   /// semver major.minor.patch ordering. Non-numeric segments are treated as 0.
   static bool _isNewerVersion(String candidate, String current) {
-    List<int> parse(String v) => v
-        .split('.')
-        .map((s) => int.tryParse(s) ?? 0)
-        .toList();
+    List<int> parse(String v) =>
+        v.split('.').map((s) => int.tryParse(s) ?? 0).toList();
     final c = parse(candidate);
     final r = parse(current);
     for (var i = 0; i < 3; i++) {
@@ -812,42 +871,66 @@ class NostrSyncService implements SyncTransport {
 
   // ── Private helpers ───────────────────────────────────────────────────────
 
-  // Restore identity from already-decrypted masterKey without touching storage.
-  Future<SyncIdentity> _restoreIdentity(Uint8List masterKey) async {
-    _masterKey = masterKey;
+  // Restaura a identidade a partir do material já resolvido, sem tocar no
+  // armazenamento. A privkey pode ser a raiz nsec ou a derivada por HKDF.
+  Future<SyncIdentity> _restoreIdentity(SyncKeyMaterial material) async {
+    _masterKey = material.masterKey;
+    _keyMaterial = material;
     // Reuse existing instance when available (e.g. called from loadIdentity
     // after the app already had an instance from a previous operation).
     _nostr ??= Nostr()..disableLogs();
-    final privkeyHex = await E2ECryptoService.deriveNostrPrivkey(masterKey);
-    _keyPair = _nostr!.keys.generateKeyPairFromExistingPrivateKey(privkeyHex);
-    _identity = SyncIdentity(publicKey: _keyPair!.public);
+    _keyPair = _nostr!.keys.generateKeyPairFromExistingPrivateKey(
+      material.nostrPrivkeyHex,
+    );
+    _identity = SyncIdentity(
+      publicKey: _keyPair!.public,
+      npub: material.npub,
+      kind: material.kind,
+    );
     _identityController.add(_identity);
     return _identity!;
   }
 
-  Future<SyncIdentity> _activateIdentity(Uint8List masterKey) async {
+  Future<SyncIdentity> _activateIdentity(SyncKeyMaterial material) async {
     await _closeNostr(); // force re-init with new key, closing stale sockets
     _seenDeviceIds.clear();
-    final identity = await _restoreIdentity(masterKey);
+    final identity = await _restoreIdentity(material);
 
-    // Persist encrypted masterKey for recovery without mnemonic re-entry.
-    await _persistEncryptedMasterKey(masterKey);
+    // Persist the identity root (masterKey + nsec for nsec identities).
+    await _persistIdentity(material);
 
     return identity;
   }
 
-  /// Wraps [masterKey] with a KEK derived from a fresh random per-device secret
-  /// and stores the blob, secret and salt in secure storage. Used both when a
-  /// new identity is activated and when migrating an identity wrapped by an
-  /// older build's fixed password.
-  Future<void> _persistEncryptedMasterKey(List<int> masterKey) async {
+  /// Wraps the identity root with a KEK derived from a fresh random per-device
+  /// secret and stores it in secure storage. Used both when a new identity is
+  /// activated and when migrating an identity wrapped by an older build's
+  /// fixed password.
+  Future<void> _persistIdentity(SyncKeyMaterial material) async {
     final secret = _generateKekSecret();
     final salt = _generateHexSalt();
     final kek = await E2ECryptoService.deriveKEK(secret, salt);
-    final encMK = await E2ECryptoService.encryptMasterKey(kek, masterKey);
+    final encMK = await E2ECryptoService.encryptMasterKey(
+      kek,
+      material.masterKey,
+    );
     await _storage.write(key: _kekSecretKey, value: secret);
     await _storage.write(key: _kdfSaltKey, value: salt);
     await _storage.write(key: _encMasterKeyKey, value: encMK);
+    await _storage.write(key: _identityKindKey, value: material.kind.name);
+    if (material.kind == SyncIdentityKind.nsec) {
+      // The mnemonic cannot rebuild an nsec root, so the nsec itself must be
+      // persisted (wrapped with the same KEK as the master key).
+      await _storage.write(
+        key: _encIdentityBackupKey,
+        value: await E2ECryptoService.encryptMasterKey(
+          kek,
+          utf8.encode(material.backupSecret),
+        ),
+      );
+    } else {
+      await _storage.delete(key: _encIdentityBackupKey);
+    }
   }
 
   // 32 random bytes, base64 — the KDF password for wrapping the master key.

@@ -28,6 +28,9 @@ class FakeTransport implements SyncTransport {
   Uint8List? get masterKey => Uint8List(32);
 
   @override
+  String? get pairingPayload => null;
+
+  @override
   Stream<SyncIdentity?> get identityChanges => const Stream.empty();
 
   @override
@@ -44,11 +47,11 @@ class FakeTransport implements SyncTransport {
   Future<SyncIdentity?> loadIdentity() async => identity;
 
   @override
-  Future<({SyncIdentity identity, String mnemonic})> createIdentity() =>
+  Future<({SyncIdentity identity, String backupSecret})> createIdentity() =>
       throw UnimplementedError();
 
   @override
-  Future<SyncIdentity> importIdentity(String mnemonic) =>
+  Future<SyncIdentity> importIdentity(String secret) =>
       throw UnimplementedError();
 
   @override

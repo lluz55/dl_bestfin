@@ -1,8 +1,9 @@
 import 'package:qr/qr.dart';
 
-/// Renderiza o payload de pareamento (`BESTFIN:1:<hex>`, task 80) como blocos
-/// ANSI de meia altura (`▀▄█`) — dois módulos do QR por linha do terminal,
-/// metade da altura de uma renderização por caractere.
+/// Renderiza o payload de pareamento (`nsec1…` para identidades novas ou o
+/// `BESTFIN:1:<hex>` legado, task 80) como blocos ANSI de meia altura
+/// (`▀▄█`) — dois módulos do QR por linha do terminal, metade da altura de
+/// uma renderização por caractere.
 ///
 /// Função pura: devolve as linhas prontas para `Term.writeln`. A borda quieta
 /// é sempre em módulos "claros" (espaço), garantindo contraste nos dois

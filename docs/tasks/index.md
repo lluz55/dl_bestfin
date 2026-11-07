@@ -3,7 +3,7 @@ type: Task Index
 title: "BestFin — Índice de Tarefas"
 description: "Status e progresso de todas as tarefas do projeto. Consultar antes de iniciar qualquer implementação (Passo 3 do protocolo OKF)."
 tags: [bestfin, tasks, tracking]
-timestamp: 2026-09-23T20:18:51Z
+timestamp: 2026-11-07T20:30:00Z
 ---
 
 # Índice de Tarefas
@@ -77,6 +77,8 @@ timestamp: 2026-09-23T20:18:51Z
 | 60 | [Chat/insights do LLM on-device na TUI](60-tui-llm-chat.md) | ✅ | 4/4 |
 | 61 | [Daemon syncd headless com key-file via SOPS](61-syncd-sops-keyfile.md) | ✅ | 9/9 |
 | 62 | [Abstração System One e integração Jev](62-system-one-jev.md) | ✅ | 8/8 |
+| 63 | [Módulo NixOS do syncd com identidade via sops-nix](63-syncd-modulo-sops.md) | ✅ | 10/10 |
+| 64 | [Identidade raiz em nsec (NIP-19)](64-nsec-identity-root.md) | ✅ | 11/11 |
 | 80 | [Pareamento por QR entre Linux e Android](80-sync-qr-pairing-compat.md) | ✅ | 7/7 |
 
 **Observações:**
@@ -93,6 +95,16 @@ timestamp: 2026-09-23T20:18:51Z
 * Tarefa 61 criada e concluída em 2026-09-06: formaliza o `bestfin syncd`
   (referenciado nos comentários do código desde a task 57) com suporte a
   key-file cifrado com SOPS — descriptografia via `sops -d` no próprio daemon.
+* Tarefa 63 criada e concluída em 2026-11-07: o daemon já sabia `sops -d`
+  (tarefa 61), mas o módulo NixOS não tinha `sops` no `PATH`, nem
+  `SOPS_AGE_KEY_FILE`, nem ordenação depois do `sops-install-secrets` — agora
+  cobre os dois modos (secret já decifrado pelo sops-nix em
+  `nostr/dl-bestfin` e arquivo cifrado lido direto pelo daemon).
+* Tarefa 64 criada e concluída em 2026-11-07: identidades **novas** passam a
+  ter raiz `nsec1…` (NIP-19); `bestfin keygen` imprime uma linha `nsec1…` no
+  stdout. Identidades legadas (mnemônico / `BESTFIN:1:<hex>`) mantêm
+  exatamente a mesma privkey, masterKey e pubkey — vetores travados em
+  `test/features/sync/e2e_crypto_legacy_vectors_test.dart`.
 * Os números 18, 25 e 26 não existem (tarefas nunca criadas ou absorvidas por outras).
 * Existem dois arquivos com o número 47; o segundo é referenciado como **47b**.
 * Tarefas 29, 30 e 32 estão com todos os checkboxes marcados mas `status: in_progress`

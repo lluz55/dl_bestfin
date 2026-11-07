@@ -27,7 +27,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       if (mounted) {
         context.pushReplacement(
           '/sync/mnemonic-display',
-          extra: result.mnemonic,
+          extra: result.backupSecret,
         );
       }
     } catch (e) {
@@ -60,7 +60,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              'Será gerada uma frase de 24 palavras — seu único acesso '
+              'Será gerada uma chave nsec (nsec1…) — seu único acesso '
               'à sincronização. Guarde-a em local seguro.',
               textAlign: TextAlign.center,
               style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
@@ -128,7 +128,8 @@ class _InfoCard extends StatelessWidget {
           _Row(
             icon: Icons.devices_rounded,
             text:
-                'Use o mesmo mnemônico em qualquer dispositivo para sincronizar',
+                'Use a mesma chave de recuperação em qualquer dispositivo '
+                'para sincronizar',
             cs: cs,
             tt: tt,
           ),

@@ -18,9 +18,15 @@ Sincroniza dados financeiros entre dispositivos do mesmo usuário (ou household 
 
 ```
 Cliente Flutter (identidade)
-  mnemônico BIP39 (24 palavras) ──► masterKey (32 bytes, entropia do mnemônico)
-  masterKey ──HKDF-SHA256("bestfin-nostr-v1")──► privkey secp256k1 (Nostr keypair)
-  masterKey ──PBKDF2-SHA256(600k iters)──► KEK ──► masterKey cifrado em secure storage
+  nsec1… (NIP-19, 32 bytes secp256k1) ──► privkey que assina os eventos Nostr
+  nsec ──HKDF-SHA256("bestfin-master-v1", info="master")──► masterKey (32 bytes)
+  masterKey ──AES-256-GCM──► payloads e `d`-tags das entidades
+  masterKey ──PBKDF2-SHA256(600k iters)──► KEK ──► masterKey + nsec cifrados
+                                                    em secure storage
+
+Identidade legada (households antigas, comportamento inalterado)
+  mnemônico BIP39 (24 palavras) ──► masterKey (entropia do mnemônico)
+  masterKey ──HKDF-SHA256("bestfin-nostr-v1", info="nostr")──► privkey Nostr
 
 Push
   registro (Drift) → JSON → AES-256-GCM(masterKey) → NostrEvent kind:30078
@@ -33,7 +39,20 @@ Pull
   → AES-256-GCM.decrypt(masterKey) → JSON → upsert no Drift (last-write-wins por updated_at)
 ```
 
-A identidade **é** a chave: qualquer dispositivo que importe o mesmo mnemônico deriva o mesmo par de chaves Nostr e a mesma masterKey, e portanto lê/escreve os mesmos eventos. Não há conceito de "conta" nem "servidor de autenticação" — pareamento é só compartilhar o mnemônico (tela ou QR code).
+A identidade **é** a chave: qualquer dispositivo que importe a mesma raiz deriva
+o mesmo par de chaves Nostr e a mesma masterKey, e portanto lê/escreve os mesmos
+eventos. Não há conceito de "conta" nem "servidor de autenticação" — pareamento
+é só compartilhar a raiz (tela ou QR code).
+
+Duas raízes coexistem, sem migração forçada:
+
+| Raiz | Criada por | Privkey Nostr | MasterKey | Backup |
+|---|---|---|---|---|
+| `nsec1…` (NIP-19) | `bestfin keygen`, "nova identidade" na GUI/TUI | os próprios 32 bytes do nsec | HKDF(salt `bestfin-master-v1`) | o nsec |
+| mnemônico BIP39 (24 palavras) / `BESTFIN:1:<hex>` | versões anteriores | HKDF(masterKey, salt `bestfin-nostr-v1`) | entropia do mnemônico | o mnemônico |
+
+Identidades legadas continuam com a **mesma pubkey** autorizada no relay — nada
+muda para households antigas; só as identidades novas usam o nsec como raiz.
 
 ## Sem Backend
 
@@ -43,36 +62,48 @@ Não existe servidor próprio. `backend/` (Go + SQLite) foi removido — a sincr
 
 | Arquivo | Propósito |
 |---|---|
-| `data/services/e2e_crypto_service.dart` | Deriva masterKey ↔ mnemônico (BIP39), KEK (PBKDF2), privkey Nostr (HKDF), cifra/decifra payloads (AES-256-GCM) |
-| `data/services/nostr_sync_service.dart` | Implementa `SyncTransport` sobre `dart_nostr`: push/pull de eventos kind:30078, live subscription, backoff por relay, presença de dispositivo |
+| `data/services/e2e_crypto_service.dart` | Deriva masterKey ↔ mnemônico (BIP39) e masterKey ↔ nsec (HKDF), KEK (PBKDF2), privkey Nostr legada (HKDF), cifra/decifra payloads (AES-256-GCM) |
+| `data/services/sync_identity_parser.dart` | `parseIdentity`/`generateNsecIdentity`: resolve `nsec1…`, `BESTFIN:1:<hex>` e mnemônico no mesmo `SyncKeyMaterial` (raiz + privkey + pubkey + masterKey) |
+| `domain/nip19.dart` | `nsec1…`/`npub1…` (bech32 BIP-173 via `dart_nostr`), com validação de HRP, tamanho e checksum |
+| `data/services/nostr_sync_service.dart` | Implementa `SyncTransport` sobre `dart_nostr`: push/pull de eventos kind:30078, live subscription, backoff por relay, presença de dispositivo; persiste a raiz no secure storage (nsec cifrado pela KEK quando a identidade é nsec) |
 | `data/services/sync_transport.dart` | Interface `SyncTransport` — abstrai o transporte (hoje só há a implementação Nostr) |
 | `data/services/sync_service.dart` | Orquestra sync: lê `sync_queue`, serializa, chama `SyncTransport.pushRecords`/`pullRecords`, aplica upserts no Drift |
 | `data/repositories/household_repository.dart` | Household/membros — armazenamento local (Drift), sem chamada de rede |
-| `presentation/screens/login_screen.dart` | Importa identidade existente a partir do mnemônico |
-| `presentation/screens/register_screen.dart` | Gera nova identidade (mnemônico novo) |
-| `presentation/screens/mnemonic_display_screen.dart` / `mnemonic_recovery_screen.dart` | Exibe o mnemônico gerado / recupera identidade a partir dele — "recovery" no modelo Nostr é reimportar o mnemônico, pois ele **é** a identidade |
-| `presentation/screens/identity_qr_screen.dart` / `qr_scanner_screen.dart` | Pareamento de outro dispositivo via QR code do mnemônico |
+| `presentation/screens/login_screen.dart` | Importa identidade existente a partir do `nsec1…` ou do mnemônico |
+| `presentation/screens/register_screen.dart` | Gera nova identidade (nsec novo) |
+| `presentation/screens/mnemonic_display_screen.dart` / `mnemonic_recovery_screen.dart` | Exibe a chave de recuperação gerada (nsec ou mnemônico legado) / recupera identidade a partir dela — "recovery" no modelo Nostr é reimportar a raiz, pois ela **é** a identidade |
+| `presentation/screens/identity_qr_screen.dart` / `qr_scanner_screen.dart` | Pareamento de outro dispositivo via QR code da raiz (nsec ou payload legado) |
 | `presentation/screens/household_screen.dart` | Gestão do household |
 | `presentation/screens/sync_settings_screen.dart` | Status de conexão + gestão de relays (`relay_status_section.dart` / `relay_manager_section.dart`) |
 | `presentation/widgets/relay_manager_section.dart` | UI para adicionar/remover relays e restaurar os padrões (usa `relayListProvider`) |
 | `presentation/providers/sync_provider.dart` | `SyncStateNotifier` (auto-sync); `relayListProvider`/`RelayListNotifier` (lista de relays configurável) |
 | `cli/tui/sync_engine.dart` | `TuiSyncEngine` — o mesmo auto-sync da GUI dentro da TUI, sem Riverpod: live subscription + push com debounce de 3s + poll de 1min; `bestfin sync` one-shot reusa o pipeline (ver [[tui]]) |
-| `cli/sync_daemon.dart` | `bestfin syncd` — daemon headless (systemd/NixOS) rodando o mesmo `TuiSyncEngine`; identidade via `--key-file`/`BESTFIN_SYNC_KEYFILE` em texto plano **ou cifrado com SOPS** (o daemon roda `sops -d`, chave age via `SOPS_AGE_KEY_FILE`/`SOPS_AGE_KEY`), conteúdo descriptografado só em memória |
+| `cli/sync_daemon.dart` | `bestfin syncd` — daemon headless (systemd/NixOS) rodando o mesmo `TuiSyncEngine`; identidade via `--key-file`/`BESTFIN_SYNC_KEYFILE` (`nsec1…`, `BESTFIN:1:<hex>` ou mnemônico) em texto plano **ou cifrado com SOPS** (o daemon roda `sops -d`, chave age via `SOPS_AGE_KEY_FILE`/`SOPS_AGE_KEY`), conteúdo descriptografado só em memória |
+| `cli/cli_main.dart` | `bestfin keygen` — gera um `nsec1…` novo (stdout = uma linha com o nsec; npub/pubkey e aviso de backup em stderr) |
+
+Módulo NixOS (`nix/modules/bestfin-syncd.nix`): `services.bestfin-syncd` aceita
+`keyFile` já decifrado pelo sops-nix (`sops.secrets."nostr/dl-bestfin"`.path —
+payload em texto plano, sem `sops` no unit) ou, com `sops.enable = true` +
+`sops.ageKeyFile`, um documento cifrado que o próprio daemon descriptografa
+(o unit passa a ter `pkgs.sops` no PATH e `SOPS_AGE_KEY_FILE`; a chave age deve
+ficar fora de `/home`, porque o serviço roda com `ProtectHome`).
 
 
 ## Pareamento por QR
 
-O QR de pareamento **não** contém o mnemônico em texto. Payload versionado e
-restrito ao alfabeto alfanumérico do QR (modo alfanumérico → matriz ~versão 5,
-legível de tela para câmera):
+O QR **não** contém um documento: é a própria raiz, em texto.
 
 ```
-BESTFIN:1:<64 chars hex MAIÚSCULO da masterKey>
+nsec1…                                  (identidade nova — 63 chars)
+BESTFIN:1:<64 chars hex MAIÚSCULO>      (identidade legada)
 ```
 
-`E2ECryptoService.masterKeyToQrPayload` gera; `qrPayloadToMnemonic` decodifica e
-também aceita o formato legado (24 palavras BIP39, com validação de checksum),
-retornando `null` para conteúdo inválido. Ver [[tasks/80-sync-qr-pairing-compat]].
+`SyncKeyMaterial.pairingPayload` escolhe o formato; `E2ECryptoService.masterKeyToQrPayload`
+gera o payload legado e `qrPayloadToMnemonic` continua decodificando apenas o
+formato legado (payload ou 24 palavras). Scanner/importador usam
+`isIdentityToken`/`parseIdentity`, que aceitam nsec, payload e mnemônico (com
+validação de checksum bech32/BIP39) — QRs antigos continuam funcionando. Ver
+[[tasks/80-sync-qr-pairing-compat]].
 
 ## Modelo de Dados (Nostr)
 

@@ -3,9 +3,11 @@ import 'package:bestfin/core/widgets/app_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/presentation/providers/sync_provider.dart';
 
-// Recovery in the Nostr model = importing the mnemonic (the mnemonic IS the identity).
+// Recovery in the Nostr model = importing the backup secret (the `nsec1…` or the
+// legacy 24-word mnemonic IS the identity).
 class MnemonicRecoveryScreen extends ConsumerStatefulWidget {
   const MnemonicRecoveryScreen({super.key});
 
@@ -40,13 +42,9 @@ class _MnemonicRecoveryScreenState
           .importIdentity(_mnemonicCtrl.text.trim());
       if (mounted) context.go('/sync');
     } catch (e) {
-      final msg = e.toString().toLowerCase();
-      String friendly;
-      if (msg.contains('invalid mnemonic') || msg.contains('checksum')) {
-        friendly = 'Frase inválida. Verifique as 24 palavras.';
-      } else {
-        friendly = 'Erro ao recuperar identidade. Tente novamente.';
-      }
+      final friendly = e is FormatException
+          ? 'Chave inválida. Verifique o nsec1… ou as 24 palavras.'
+          : 'Erro ao recuperar identidade. Tente novamente.';
       setState(() => _error = friendly);
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -71,7 +69,7 @@ class _MnemonicRecoveryScreenState
               Icon(Icons.restore_rounded, size: 56, color: cs.primary),
               const SizedBox(height: 8),
               Text(
-                'Insira suas 24 palavras de recuperação para restaurar sua identidade.',
+                'Insira seu nsec1… ou as 24 palavras de recuperação para restaurar sua identidade.',
                 textAlign: TextAlign.center,
                 style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
               ),
@@ -83,7 +81,7 @@ class _MnemonicRecoveryScreenState
                 keyboardType: TextInputType.multiline,
                 textInputAction: TextInputAction.newline,
                 decoration: const InputDecoration(
-                  labelText: 'Frase de recuperação (24 palavras)',
+                  labelText: 'Chave de recuperação (nsec1… ou 24 palavras)',
                   prefixIcon: Padding(
                     padding: EdgeInsets.only(bottom: 48),
                     child: Icon(Icons.key_outlined),
@@ -93,11 +91,10 @@ class _MnemonicRecoveryScreenState
                   hintText: 'palavra1 palavra2 palavra3 ...',
                 ),
                 validator: (v) {
-                  if (v == null || v.trim().isEmpty) return 'Frase obrigatória';
-                  final words = v.trim().split(RegExp(r'\s+'));
-                  if (words.length != 24) {
-                    return 'A frase deve ter exatamente 24 palavras '
-                        '(${words.length} encontradas)';
+                  final raw = v?.trim() ?? '';
+                  if (raw.isEmpty) return 'Chave obrigatória';
+                  if (!isIdentityToken(raw)) {
+                    return 'Informe um nsec1… válido ou a frase de 24 palavras';
                   }
                   return null;
                 },

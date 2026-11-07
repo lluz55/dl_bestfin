@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:bestfin/core/database/app_database.dart';
-import 'package:bestfin/features/sync/data/services/e2e_crypto_service.dart';
 import 'package:bestfin/features/sync/data/services/nostr_sync_service.dart';
+import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/data/services/sync_service.dart';
 import 'package:bestfin/cli/tui/sync_engine.dart';
 
@@ -12,25 +12,22 @@ import 'package:bestfin/cli/tui/sync_engine.dart';
 /// Roda o mesmo [TuiSyncEngine] da TUI (live subscription Nostr, push com
 /// debounce e poll de 1min) sem terminal nem janela, feito para um serviço
 /// systemd (módulo NixOS). A identidade vem de um arquivo de chave externo
-/// (`--key-file` ou `BESTFIN_SYNC_KEYFILE`) contendo o payload de pareamento
-/// `BESTFIN:1:<hex>` ou o mnemônico BIP39. O arquivo pode estar em texto
-/// plano ou cifrado com SOPS (YAML/JSON) — a descriptografia é feita pelo
+/// (`--key-file` ou `BESTFIN_SYNC_KEYFILE`) contendo `nsec1…`, o payload de
+/// pareamento `BESTFIN:1:<hex>` ou o mnemônico BIP39. O arquivo pode estar em
+/// texto plano ou cifrado com SOPS (YAML/JSON) — a descriptografia é feita pelo
 /// próprio daemon via `sops -d`, que usa `SOPS_AGE_KEY_FILE`/`SOPS_AGE_KEY`
 /// (mesmo mecanismo do devShell e do sops-nix). A chave nunca é lida nem
 /// gravada pelo armazenamento seguro do app.
 ///
 /// Exit codes: 0 shutdown limpo, 1 erro, 2 uso inválido.
-Future<int> runSyncDaemon({
-  required AppDatabase db,
-  String? keyFile,
-}) async {
+Future<int> runSyncDaemon({required AppDatabase db, String? keyFile}) async {
   // 1. Identidade: arquivo de chave obrigatório no modo daemon.
   final keyPath = keyFile ?? Platform.environment['BESTFIN_SYNC_KEYFILE'];
   if (keyPath == null || keyPath.trim().isEmpty) {
     stderr.writeln(
       'syncd: informe a identidade via --key-file <path> '
-      '(ou env BESTFIN_SYNC_KEYFILE). O arquivo deve conter o payload '
-      'BESTFIN:1:<hex> ou o mnemônico de 24 palavras — em texto plano '
+      '(ou env BESTFIN_SYNC_KEYFILE). O arquivo deve conter o nsec1…, o '
+      'payload BESTFIN:1:<hex> ou o mnemônico de 24 palavras — em texto plano '
       'ou cifrado com SOPS.',
     );
     await db.close();
@@ -42,19 +39,33 @@ Future<int> runSyncDaemon({
     await db.close();
     return 1;
   }
-  var identity = extractIdentityContent(keyContent);
-  if (identity == null) {
-    // Não é um payload válido — pode ser um arquivo cifrado com SOPS.
+  var identityContent = extractIdentityContent(keyContent);
+  if (identityContent == null) {
+    // Não é uma identidade válida — pode ser um arquivo cifrado com SOPS.
     final decrypted = await decryptKeyFileWithSops(keyPath);
     if (decrypted != null) {
-      identity = extractIdentityContent(decrypted);
+      identityContent = extractIdentityContent(decrypted);
     }
   }
-  if (identity == null) {
+  if (identityContent == null) {
     stderr.writeln(
-      'syncd: conteúdo inválido — esperado BESTFIN:1:<hex> ou mnemônico BIP39 '
-      '(em texto plano ou cifrado com SOPS; o sops -d falhou, não está no '
-      'PATH ou o conteúdo descriptografado não contém o payload).',
+      'syncd: identidade inválida — esperado nsec1… (NIP-19), '
+      'BESTFIN:1:<hex> ou mnemônico BIP39, em texto plano ou cifrado com '
+      'SOPS (o sops -d falhou, não está no PATH ou o conteúdo descriptografado '
+      'não contém a identidade).',
+    );
+    await db.close();
+    return 1;
+  }
+
+  final SyncKeyMaterial material;
+  try {
+    material = await parseIdentity(identityContent);
+  } on FormatException {
+    // Sem material da chave na mensagem.
+    stderr.writeln(
+      'syncd: identidade inválida no arquivo de chave '
+      '(checksum do nsec ou mnemônico incorreto).',
     );
     await db.close();
     return 1;
@@ -74,14 +85,15 @@ Future<int> runSyncDaemon({
   try {
     // Ativa a identidade em memória (bypass do secure storage). O start() do
     // engine então a encontra via loadIdentity() e segue o fluxo normal.
-    final masterKey = E2ECryptoService.mnemonicToMasterKey(identity);
-    await transport.useMasterKey(masterKey);
+    await transport.useIdentity(material);
     await engine.start();
     if (!engine.state.hasIdentity) {
       stderr.writeln('syncd: identidade não ativada — abortando.');
       return 1;
     }
-    stdout.writeln('syncd: ativo (pull ao vivo, push com debounce, poll 1min).');
+    stdout.writeln(
+      'syncd: ativo (pull ao vivo, push com debounce, poll 1min).',
+    );
 
     // Shutdown gracioso em SIGTERM/SIGINT — systemd envia SIGTERM no stop.
     final shutdown = Completer<int>();
@@ -127,27 +139,28 @@ String? _readKeyFile(String path) {
   }
 }
 
-/// Extrai o payload de identidade de um conteúdo já descriptografado.
+/// Extrai o conteúdo de identidade de um conteúdo já descriptografado.
 ///
-/// Aceita o payload solto (`BESTFIN:1:<hex>` ou mnemônico) ou um documento
-/// estruturado (YAML/JSON cifrado pelo SOPS como mapa — o SOPS não cifra
-/// strings soltas), ex: `identity: BESTFIN:1:...`. Retorna null se nada
-/// casar.
+/// Aceita `nsec1…`, o payload solto `BESTFIN:1:<hex>` e o mnemônico, ou um
+/// documento estruturado (YAML/JSON cifrado pelo SOPS como mapa — o SOPS não
+/// cifra strings soltas), ex: `identity: nsec1...`. Retorna null se nada casar.
 String? extractIdentityContent(String content) {
-  final direct = E2ECryptoService.qrPayloadToMnemonic(content);
-  if (direct != null) return direct;
+  final direct = content.trim();
+  if (isIdentityToken(direct)) return direct;
+  // nsec em qualquer lugar do documento (valor de chave YAML/JSON).
+  final nsec = RegExp(
+    r'nsec1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}',
+  ).firstMatch(content);
+  if (nsec != null && isIdentityToken(nsec.group(0)!)) return nsec.group(0);
   // Payload BESTFIN:1 em qualquer lugar do documento (valor de chave YAML/JSON).
   final payload = RegExp(r'BESTFIN:1:[0-9A-Fa-f]{64}').firstMatch(content);
-  if (payload != null) {
-    return E2ECryptoService.qrPayloadToMnemonic(payload.group(0)!);
-  }
+  if (payload != null) return payload.group(0);
   // Mnemônico como valor de uma chave (`identity: palavra1 ... palavra24`).
   for (final line in content.split('\n')) {
     final idx = line.indexOf(':');
     if (idx <= 0) continue;
     final value = line.substring(idx + 1).trim().replaceAll('"', '').trim();
-    final mnemonic = E2ECryptoService.qrPayloadToMnemonic(value);
-    if (mnemonic != null) return mnemonic;
+    if (isIdentityToken(value)) return value;
   }
   return null;
 }

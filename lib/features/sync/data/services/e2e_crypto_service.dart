@@ -120,6 +120,20 @@ class E2ECryptoService {
     return bytes;
   }
 
+  // HKDF-SHA256(nsec bytes, salt="bestfin-master-v1") → 32-byte master key.
+  // Raiz das identidades nsec (NIP-19): o nsec assina os eventos Nostr e a
+  // masterKey derivada cifra os payloads — as duas chaves são independentes.
+  static Future<Uint8List> deriveMasterKeyFromNsec(List<int> nsecBytes) async {
+    assert(nsecBytes.length == 32, 'nsec must be 32 bytes');
+    final hkdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
+    final derived = await hkdf.deriveKey(
+      secretKey: SecretKey(nsecBytes),
+      nonce: utf8.encode('bestfin-master-v1'),
+      info: utf8.encode('master'),
+    );
+    return Uint8List.fromList(await derived.extractBytes());
+  }
+
   // HKDF-SHA256(masterKey, salt="bestfin-nostr-v1") → 32-byte secp256k1 scalar
   // Returns the Nostr private key as a 64-char hex string.
   static Future<String> deriveNostrPrivkey(List<int> masterKey) async {
@@ -138,6 +152,18 @@ class E2ECryptoService {
     return bip340.getPublicKey(privkeyHex);
   }
 
+  static String bytesToHex(List<int> bytes) =>
+      bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
+  static Uint8List hexToBytes(String hex) {
+    if (hex.length.isOdd) throw const FormatException('hex inválido');
+    final bytes = Uint8List(hex.length ~/ 2);
+    for (var i = 0; i < bytes.length; i++) {
+      bytes[i] = int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16);
+    }
+    return bytes;
+  }
+
   // ── Pareamento por QR ──────────────────────────────────────────────────────
   //
   // O QR de pareamento NÃO carrega o mnemônico em texto: 24 palavras (~160
@@ -153,7 +179,9 @@ class E2ECryptoService {
   /// Codifica a masterKey no payload de pareamento por QR.
   static String masterKeyToQrPayload(List<int> masterKey) {
     if (masterKey.length != 32) {
-      throw ArgumentError('masterKey must be 32 bytes, got ${masterKey.length}');
+      throw ArgumentError(
+        'masterKey must be 32 bytes, got ${masterKey.length}',
+      );
     }
     final hex = masterKey
         .map((b) => b.toRadixString(16).padLeft(2, '0'))
@@ -187,13 +215,6 @@ class E2ECryptoService {
     final mnemonic = words.join(' ');
     if (!bip39.validateMnemonic(mnemonic)) return null;
     return mnemonic;
-  }
-
-  // Generate a new masterKey and return both the mnemonic and masterKey bytes.
-  static ({String mnemonic, Uint8List masterKey}) generateIdentity() {
-    final masterKey = generateMasterKey();
-    final mnemonic = masterKeyToMnemonic(masterKey);
-    return (mnemonic: mnemonic, masterKey: masterKey);
   }
 
   // ── Private helpers ────────────────────────────────────────────────────────
