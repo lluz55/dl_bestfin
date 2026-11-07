@@ -101,18 +101,33 @@ Future<int> runCli(List<String> args) async {
   }
 }
 
+/// Garante um arquivo de banco utilizável: cria um vazio quando ainda não
+/// existe. Sem isso a CLI/TUI exigiria abrir a GUI uma vez só para o drift
+/// criar o schema — justamente o caso de uso headless (SSH, systemd). As
+/// migrations rodam na primeira abertura.
+bool _ensureDbFile(String dbPath) {
+  final file = File(dbPath);
+  if (file.existsSync()) return true;
+  try {
+    final dir = Directory(p.dirname(dbPath));
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    file.createSync();
+    stderr.writeln(
+      'Banco novo criado em $dbPath (nenhum banco anterior encontrado).',
+    );
+    return true;
+  } on FileSystemException catch (e) {
+    stderr.writeln('Não foi possível criar o banco em $dbPath: ${e.message}');
+    return false;
+  }
+}
+
 /// Abre a TUI completa — todas as áreas do app pelo terminal.
 ///
 /// [area] opcional pula direto para uma tela (`bestfin tui metas`).
 Future<int> _runFullTui({String? dbOverride, String area = ''}) async {
   final dbPath = resolveBestfinDbPath(override: dbOverride);
-  if (!File(dbPath).existsSync()) {
-    stderr.writeln(
-      'Banco não encontrado em: $dbPath\n'
-      'Execute o app gráfico uma vez para criá-lo, ou use --db <path>.',
-    );
-    return 1;
-  }
+  if (!_ensureDbFile(dbPath)) return 1;
 
   AppDatabase? db;
   try {
@@ -211,14 +226,7 @@ Future<int> _runSyncOnce({
     return 2;
   }
   final dbPath = resolveBestfinDbPath(override: dbOverride);
-  final file = File(dbPath);
-  if (!file.existsSync()) {
-    stderr.writeln(
-      'Banco não encontrado em: $dbPath\n'
-      'Execute o app gráfico uma vez para criá-lo, ou use --db <path>.',
-    );
-    return 1;
-  }
+  if (!_ensureDbFile(dbPath)) return 1;
 
   AppDatabase? db;
   try {
@@ -296,13 +304,7 @@ Future<int> _runSyncDaemon({
   }
 
   final dbPath = resolveBestfinDbPath(override: dbOverride);
-  if (!File(dbPath).existsSync()) {
-    stderr.writeln(
-      'Banco não encontrado em: $dbPath\n'
-      'Execute o app gráfico uma vez para criá-lo, ou use --db <path>.',
-    );
-    return 1;
-  }
+  if (!_ensureDbFile(dbPath)) return 1;
   return runSyncDaemon(db: _openDb(dbPath), keyFile: keyFile);
 }
 
@@ -512,14 +514,7 @@ Future<(List<Account>, List<Category>)> _loadAccountsAndCategories(
 
 Future<int> _runAddPhrase(String phrase, {String? dbOverride}) async {
   final dbPath = resolveBestfinDbPath(override: dbOverride);
-  final file = File(dbPath);
-  if (!file.existsSync()) {
-    stderr.writeln(
-      'Banco não encontrado em: $dbPath\n'
-      'Execute o app gráfico uma vez para criá-lo, ou use --db <path>.',
-    );
-    return 1;
-  }
+  if (!_ensureDbFile(dbPath)) return 1;
 
   AppDatabase? db;
   try {
@@ -693,11 +688,7 @@ Future<int> _runAddPhrase(String phrase, {String? dbOverride}) async {
 
 Future<int> _runTuiWizard({String? dbOverride}) async {
   final dbPath = resolveBestfinDbPath(override: dbOverride);
-  final file = File(dbPath);
-  if (!file.existsSync()) {
-    stderr.writeln('Banco não encontrado em: $dbPath');
-    return 1;
-  }
+  if (!_ensureDbFile(dbPath)) return 1;
   AppDatabase? db;
   try {
     db = _openDb(dbPath);
