@@ -94,6 +94,17 @@ o `main()` despacha subcomandos para `runCli` **antes** de
   `descrição; valor[; data][; categoria]`. A **data do lote** é perguntada
   antes das linhas (`Enter = hoje`) e cada linha pode sobrescrevê-la
   informando `dd/mm/aaaa` como terceiro campo.
+- **Inputs mascarados (data e valor):** `Term.inputDate`/`Term.inputMoney`
+  usam máscara reativa de `lib/cli/tui/input_masks.dart`. Data: digitar
+  `10072026` ⇒ `10/07/2026`; `100726` ⇒ `2026`; `1007` ⇒ `10/07` + ano atual
+  (1–3 dígitos = incompleta); `Enter` vazio mantém a data inicial ou cai
+  em hoje; o placeholder cinza mostra `dd/mm/aaaa — hoje: <data>`. Valor:
+  centavos preenchidos da direita para a esquerda com milhar e vírgula em
+  tempo real (`1` ⇒ `0,01`, `123456` ⇒ `1.234,56`), continuando do valor
+  existente ao editar (`9` em `152,30` ⇒ `1.523,09`). Nos dois, só dígitos,
+  cursor fixo no fim (setas/Home/End ignorados) e zero recusado — exceto
+  campo intocado com `initial` (ex.: saldo inicial `0`). A colagem do lote
+  continua texto livre (`parseDate`/`parseMoney`).
 - **Reconciliação (task 59):** atalho `r` em Contas → marcar/desmarcar
   lançamentos contra o extrato, painel de diferença e checkpoints via
   `ReconciliationDao`. Mesmos registros da GUI; reconciliação é local

@@ -1,3 +1,4 @@
+import 'package:bestfin/cli/tui/input_masks.dart';
 import 'package:bestfin/cli/tui/term.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -60,6 +61,89 @@ void main() {
       expect(Term.parseDate('32/01/2026'), isNull);
       expect(Term.parseDate('01/13/2026'), isNull);
       expect(Term.parseDate('hoje'), isNull);
+    });
+  });
+
+  group('máscara de valor', () {
+    test('vírgula aparece em tempo real nos centavos', () {
+      expect(moneyMaskFromDigits('1'), '0,01');
+      expect(moneyMaskFromDigits('12'), '0,12');
+      expect(moneyMaskFromDigits('123'), '1,23');
+      expect(moneyMaskFromDigits('0'), '0,00');
+    });
+
+    test('separador de milhar é sempre ponto', () {
+      expect(moneyMaskFromDigits('123456'), '1.234,56');
+      expect(moneyMaskFromDigits('100000000'), '1.000.000,00');
+    });
+
+    test('centavos vêm direto do buffer de dígitos', () {
+      expect(moneyCentsFromDigits('1'), 1);
+      expect(moneyCentsFromDigits('123456'), 123456);
+      expect(moneyCentsFromDigits(''), 0);
+    });
+
+    test('backspace apaga o último dígito (divide por 10)', () {
+      final digits = stripLastDigit('123456');
+      expect(digits, '12345');
+      expect(moneyMaskFromDigits(digits), '123,45');
+      expect(stripLastDigit(''), '');
+    });
+
+    test('só dígitos entram e o limite corta o excesso', () {
+      expect(appendDigit('12', '3'), '123');
+      expect(appendDigit('12', ','), '12');
+      expect(appendDigit('12', '.'), '12');
+      expect(appendDigit('12', '-'), '12');
+      expect(appendDigit('123', '4', maxLength: 3), '123');
+      expect(
+        appendDigit('999999999999999', '9', maxLength: 15),
+        '999999999999999',
+      );
+    });
+  });
+
+  group('máscara de data', () {
+    test('barras entram progressivamente', () {
+      expect(dateMaskFromDigits('1'), '1');
+      expect(dateMaskFromDigits('12'), '12');
+      expect(dateMaskFromDigits('123'), '12/3');
+      expect(dateMaskFromDigits('1234'), '12/34');
+      expect(dateMaskFromDigits('12345'), '12/34/5');
+      expect(dateMaskFromDigits('12345678'), '12/34/5678');
+    });
+
+    test('1 a 3 dígitos ainda não formam data', () {
+      expect(dateFromDigits('1'), isNull);
+      expect(dateFromDigits('12'), isNull);
+      expect(dateFromDigits('123'), isNull);
+      expect(dateFromDigits('12345'), isNull);
+      expect(dateFromDigits('1234567'), isNull);
+    });
+
+    test('dd/mm usa o ano corrente', () {
+      final now = DateTime(2026, 11, 8);
+      expect(dateFromDigits('1007', now: now), DateTime(2026, 7, 10));
+    });
+
+    test('dd/mm/aa é lido como 20aa', () {
+      final now = DateTime(2026, 11, 8);
+      expect(dateFromDigits('100726', now: now), DateTime(2026, 7, 10));
+    });
+
+    test('dd/mm/aaaa é literal', () {
+      expect(dateFromDigits('10072026'), DateTime(2026, 7, 10));
+    });
+
+    test('datas de calendário impossíveis são recusadas', () {
+      expect(dateFromDigits('31022026'), isNull);
+      expect(dateFromDigits('32012026'), isNull);
+      expect(dateFromDigits('01132026'), isNull);
+    });
+
+    test('29/02 em ano bissexto é aceito', () {
+      expect(dateFromDigits('29022024'), DateTime(2024, 2, 29));
+      expect(dateFromDigits('29022026'), isNull);
     });
   });
 

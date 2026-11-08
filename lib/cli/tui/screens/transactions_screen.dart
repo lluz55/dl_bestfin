@@ -764,24 +764,9 @@ class TransactionsScreen extends Screen {
 
     // Data do lote — o mesmo campo compartilhado da tela da GUI. Cada linha
     // ainda pode sobrescrevê-la informando `dd/mm/aaaa` como terceiro campo.
-    // Prompt vazio (não `Term.inputDate`, que pré-preenche o campo com a data
-    // de hoje e faria o texto digitado concatenar com ela).
-    DateTime? date;
-    while (date == null) {
-      final raw = Term.input('Data do lote (dd/mm/aaaa — Enter = hoje):');
-      if (raw == null) return;
-      final typed = raw.trim();
-      if (typed.isEmpty || typed.toLowerCase() == 'hoje') {
-        date = DateTime.now();
-        break;
-      }
-      final parsedDate = Term.parseDate(typed);
-      if (parsedDate == null) {
-        Term.error('Data inválida. Use dd/mm/aaaa.');
-        continue;
-      }
-      date = parsedDate;
-    }
+    // `inputDate` já traz máscara reativa (dd/mm/aaaa) e Enter vazio = hoje.
+    final date = Term.inputDate('Data do lote');
+    if (date == null) return;
 
     // Leitura em modo linha, guiada: nome → valor, e cada lançamento
     // confirmado aparece logo abaixo do prompt. Linha vazia encerra.

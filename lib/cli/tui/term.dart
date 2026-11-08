@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:bestfin/cli/tui/input_masks.dart';
+
 /// Toolkit de terminal sem dependências externas (ANSI + stdin em modo raw).
 ///
 /// Usado por toda a TUI (`bestfin tui`): menus navegáveis por setas, listas
@@ -572,13 +574,33 @@ class Term {
 
   /// Campo de texto com edição básica (setas, backspace, Home/End).
   /// Retorna `null` se cancelado com Esc.
+  ///
+  /// Com [mask] diferente de [InputMask.none] o campo só aceita dígitos, o
+  /// cursor fica fixo no fim e o buffer devolvido são os dígitos canônicos
+  /// (as máscaras de exibição e validação vivem em `input_masks.dart`).
   static String? input(
     String label, {
     String initial = '',
     String? hint,
     bool allowEmpty = true,
+    InputMask mask = InputMask.none,
+    String? placeholder,
+    String? emptyText,
   }) {
     if (!isInteractive) throw const TuiNotInteractive();
+    if (mask != InputMask.none) {
+      return _maskedInput(
+        label,
+        mask: mask,
+        digits: initial,
+        allowEmpty: allowEmpty,
+        // Campo pré-preenchido e intocado (ex.: saldo inicial 0) devolve o
+        // valor original; a regra "valor > zero" vale para o que foi digitado.
+        initialProvided: initial.isNotEmpty,
+        placeholder: placeholder,
+        emptyText: emptyText,
+      );
+    }
     var buffer = initial;
     var cursor = buffer.length;
 
@@ -644,30 +666,110 @@ class Term {
     }
   }
 
+  /// Editor de linha mascarado: só dígitos, cursor fixo no fim, Enter devolve
+  /// o buffer de dígitos (ou `null` se cancelado com Esc/Ctrl+C).
+  static String? _maskedInput(
+    String label, {
+    required InputMask mask,
+    required String digits,
+    required bool allowEmpty,
+    bool initialProvided = false,
+    String? placeholder,
+    String? emptyText,
+  }) {
+    var buffer = digits;
+    var edited = false;
+    final budget = maskMaxDigits(mask);
+    while (true) {
+      write('\r\x1B[2K');
+      final text = buffer.isEmpty
+          ? (emptyText ?? '')
+          : (mask == InputMask.money
+                ? moneyMaskFromDigits(buffer)
+                : dateMaskFromDigits(buffer));
+      final ghost = buffer.isEmpty && emptyText == null ? placeholder : null;
+      final shown = StringBuffer('$cyan$label$reset');
+      if (text.isNotEmpty) shown.write(' $text');
+      if (ghost != null) shown.write(' $gray$ghost$reset');
+      write(truncate(shown.toString(), width - 1));
+      // Máscara: o cursor nunca se move — fica sempre no fim do campo.
+      showCursor();
+
+      final key = readKey();
+      hideCursor();
+      switch (key.code) {
+        case KeyCode.enter:
+          final problem = _maskProblem(
+            mask,
+            buffer,
+            allowEmpty: allowEmpty,
+            allowZero: initialProvided && !edited,
+          );
+          if (problem != null) {
+            write('\r\x1B[2K');
+            error(problem);
+            continue;
+          }
+          writeln();
+          return buffer;
+        case KeyCode.esc:
+        case KeyCode.ctrlC:
+          writeln();
+          return null;
+        case KeyCode.backspace:
+          buffer = stripLastDigit(buffer);
+          edited = true;
+          continue;
+        default:
+          break;
+      }
+      if (key.isChar) {
+        final next = appendDigit(buffer, key.char!, maxLength: budget);
+        if (next != buffer) edited = true;
+        buffer = next;
+      }
+    }
+  }
+
+  /// Valida o buffer mascarado; devolve a mensagem de erro ou `null` se ok.
+  static String? _maskProblem(
+    InputMask mask,
+    String digits, {
+    required bool allowEmpty,
+    bool allowZero = false,
+  }) {
+    if (digits.isEmpty) {
+      if (mask == InputMask.money && !allowEmpty) return 'Valor é obrigatório.';
+      return null;
+    }
+    if (mask == InputMask.money) {
+      if (!allowZero && moneyCentsFromDigits(digits) == 0) {
+        return 'Valor deve ser maior que zero.';
+      }
+      return null;
+    }
+    if (dateFromDigits(digits) != null) return null;
+    const complete = {4, 6, 8};
+    return complete.contains(digits.length)
+        ? 'Data inválida — use dd/mm/aaaa.'
+        : 'Data incompleta — use dd/mm/aaaa.';
+  }
+
   /// Campo de valor monetário. Retorna centavos, ou `null` se cancelado.
   static int? inputMoney(
     String label, {
     int? initial,
     bool allowEmpty = false,
   }) {
-    while (true) {
-      final initialText = initial == null
-          ? ''
-          : (initial / 100).toStringAsFixed(2).replaceAll('.', ',');
-      final raw = input('$label (ex: 1.234,56):', initial: initialText);
-      if (raw == null) return null;
-      if (raw.trim().isEmpty) {
-        if (allowEmpty) return initial;
-        error('Valor é obrigatório.');
-        continue;
-      }
-      final cents = parseMoney(raw);
-      if (cents == null) {
-        error('Valor inválido: "$raw"');
-        continue;
-      }
-      return cents;
-    }
+    final raw = input(
+      '$label:',
+      mask: InputMask.money,
+      initial: initial == null ? '' : initial.abs().toString(),
+      allowEmpty: allowEmpty,
+    );
+    if (raw == null) return null;
+    if (raw.isEmpty) return allowEmpty ? initial : null;
+    return moneyCentsFromDigits(raw);
   }
 
   static int? inputInt(String label, {int? initial, int? min, int? max}) {
@@ -709,25 +811,21 @@ class Term {
     }
   }
 
-  /// Campo de data no formato dd/MM/aaaa. "hoje" e vazio ⇒ data de hoje.
+  /// Campo de data no formato dd/MM/aaaa, com máscara reativa.
+  ///
+  /// Enter sem dígitos mantém [initial] (ou a data de hoje); a primeira tecla
+  /// substitui a data inicial e recomeça a digitação do zero.
   static DateTime? inputDate(String label, {DateTime? initial}) {
-    while (true) {
-      final raw = input(
-        '$label (dd/mm/aaaa):',
-        initial: initial == null ? '' : formatDate(initial),
-      );
-      if (raw == null) return null;
-      final t = raw.trim().toLowerCase();
-      if (t.isEmpty || t == 'hoje') {
-        return initial ?? DateTime.now();
-      }
-      final d = parseDate(t);
-      if (d == null) {
-        error('Data inválida. Use dd/mm/aaaa.');
-        continue;
-      }
-      return d;
-    }
+    final now = DateTime.now();
+    final raw = input(
+      '$label:',
+      mask: InputMask.date,
+      placeholder: 'dd/mm/aaaa — hoje: ${formatDate(now)}',
+      emptyText: initial == null ? null : formatDate(initial),
+    );
+    if (raw == null) return null;
+    if (raw.isEmpty) return initial ?? now;
+    return dateFromDigits(raw, now: now);
   }
 
   static bool confirm(String question, {bool defaultYes = false}) {
