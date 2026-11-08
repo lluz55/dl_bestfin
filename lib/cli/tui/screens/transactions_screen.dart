@@ -762,6 +762,27 @@ class TransactionsScreen extends Screen {
       category = cat;
     }
 
+    // Data do lote — o mesmo campo compartilhado da tela da GUI. Cada linha
+    // ainda pode sobrescrevê-la informando `dd/mm/aaaa` como terceiro campo.
+    // Prompt vazio (não `Term.inputDate`, que pré-preenche o campo com a data
+    // de hoje e faria o texto digitado concatenar com ela).
+    DateTime? date;
+    while (date == null) {
+      final raw = Term.input('Data do lote (dd/mm/aaaa — Enter = hoje):');
+      if (raw == null) return;
+      final typed = raw.trim();
+      if (typed.isEmpty || typed.toLowerCase() == 'hoje') {
+        date = DateTime.now();
+        break;
+      }
+      final parsedDate = Term.parseDate(typed);
+      if (parsedDate == null) {
+        Term.error('Data inválida. Use dd/mm/aaaa.');
+        continue;
+      }
+      date = parsedDate;
+    }
+
     // Leitura em modo linha, guiada: nome → valor, e cada lançamento
     // confirmado aparece logo abaixo do prompt. Linha vazia encerra.
     Term.clear();
@@ -770,6 +791,11 @@ class TransactionsScreen extends Screen {
     Term.writeln(
       '  ${Term.gray}Digite o nome, Enter, e o valor na linha seguinte. '
       'Linha vazia encerra.${Term.reset}',
+    );
+    Term.writeln(
+      '  ${Term.gray}Data do lote: ${Term.bold}${Term.formatDate(date)}${Term.reset}'
+      '${Term.gray} — sobrescreva por linha com '
+      '${Term.bold}descrição; valor; dd/mm/aaaa${Term.reset}',
     );
     Term.writeln(
       '  ${Term.gray}Colar o bloco inteiro continua funcionando: cada linha '
@@ -805,7 +831,7 @@ class TransactionsScreen extends Screen {
         type: type.name,
         toAccountId: toAccount?.id,
         categoryIdsByName: categoryIdsByName,
-        now: DateTime.now(),
+        date: date,
       );
       if (preview.items.isEmpty) {
         stdout.writeln(
@@ -835,7 +861,7 @@ class TransactionsScreen extends Screen {
       type: type.name,
       toAccountId: toAccount?.id,
       categoryIdsByName: categoryIdsByName,
-      now: DateTime.now(),
+      date: date,
     );
     final items = parsed.items;
     final problems = parsed.problems;

@@ -91,7 +91,9 @@ o `main()` despacha subcomandos para `runCli` **antes** de
   ecoado abaixo do prompt (`✓ data descrição valor categoria`) e grava por
   `createTransactionsBulk` após a revisão em tabela. Colar o bloco inteiro
   continua valendo: linha com `;` é aceita como
-  `descrição; valor[; data][; categoria]`.
+  `descrição; valor[; data][; categoria]`. A **data do lote** é perguntada
+  antes das linhas (`Enter = hoje`) e cada linha pode sobrescrevê-la
+  informando `dd/mm/aaaa` como terceiro campo.
 - **Reconciliação (task 59):** atalho `r` em Contas → marcar/desmarcar
   lançamentos contra o extrato, painel de diferença e checkpoints via
   `ReconciliationDao`. Mesmos registros da GUI; reconciliação é local

@@ -4,8 +4,9 @@ import 'package:bestfin/features/transactions/domain/models/bulk_transaction_ite
 /// Parser das linhas do "Lançar em lote" da TUI (task 58).
 ///
 /// Formato por linha: `descrição; valor [; data] [; categoria]`, com o
-/// **tipo** e a **conta** compartilhados pelo lote (igual à tela da GUI:
-/// tipo/data/conta são do lote, descrição/valor/categoria são por linha).
+/// **tipo**, a **conta** e a **data** compartilhados pelo lote (igual à tela
+/// da GUI: tipo/data/conta são do lote, descrição/valor/categoria são por
+/// linha). A data da linha, quando presente, sobrescreve a do lote.
 /// Para `transfer`, a linha não aceita categoria e o destino vem de
 /// [toAccountId]; descrição vazia vira `Transferência`, como na GUI.
 ///
@@ -32,9 +33,10 @@ BulkParseResult parseBulkLines(
   String type = 'expense',
   String? toAccountId,
   Map<String, String> categoryIdsByName = const {},
+  DateTime? date,
   DateTime? now,
 }) {
-  final reference = now ?? DateTime.now();
+  final reference = date ?? now ?? DateTime.now();
   final items = <BulkTransactionItem>[];
   final problems = <String>[];
   final isTransfer = type == 'transfer';

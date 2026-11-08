@@ -45,6 +45,16 @@ void main() {
   });
 
   group('bulk com tipo/categoria por linha (paridade com a GUI)', () {
+    test('data do lote vale para as linhas e a data por linha sobrescreve', () {
+      final result = parseBulkLines(
+        ['Mercado; 10', 'Aluguel; 20; 05/07/2026'],
+        accountId: 'acc1',
+        date: DateTime(2026, 8, 1),
+      );
+      expect(result.problems, isEmpty);
+      expect(result.items[0].date, DateTime(2026, 8, 1));
+      expect(result.items[1].date, DateTime(2026, 7, 5));
+    });
     test('categoria por linha vence a categoria comum do lote', () {
       final result = parseBulkLines(
         ['Mercado; 100; 05/08/2026; Alimentação', 'Uber; 20; 05/08/2026'],
