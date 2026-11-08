@@ -63,6 +63,15 @@ class _Filters {
 class TransactionsScreen extends Screen {
   TransactionsScreen(super.ctx);
 
+  /// Cria um lançamento pelo formulário completo (sugestões do histórico,
+  /// splits, cartão). Reutilizado pelo Painel no atalho `n` — mesmo fluxo da
+  /// lista de transações, sem duplicar o formulário.
+  Future<void> createTransaction() => _create();
+
+  /// Lançar vários de uma vez (colar linhas, revisar e salvar em lote).
+  /// Reutilizado pelo Painel no atalho `b`.
+  Future<void> createBulk() => _bulk();
+
   @override
   String get title => 'Transações';
 
@@ -678,31 +687,90 @@ class TransactionsScreen extends Screen {
 
   // ── Entrada em lote (task 58) ───────────────────────────────────────
 
-  /// Lançar vários de uma vez: cola linhas `descrição; valor [; data]`,
-  /// revisa numa tabela e salva por [CreateTransactionsBulk] — atômico e
-  /// com enfileiramento de sync pelo mesmo caminho da importação de PDF.
+  /// Lançar vários de uma vez, como a tela de lote da GUI: tipo e conta
+  /// valem para o lote; descrição, valor, data e categoria são por linha
+  /// (`descrição; valor[; data][; categoria]`). Revisa numa tabela e salva
+  /// por [CreateTransactionsBulk] — atômico e com enfileiramento de sync pelo
+  /// mesmo caminho da importação de PDF.
   Future<void> _bulk() async {
     Term.clear();
     Term.header('Lançar em lote');
     Term.writeln();
-    Term.writeln(
-      '  Uma linha por lançamento, no formato ${Term.bold}descrição; valor[; data]${Term.reset}',
-    );
-    Term.writeln(
-      '  ${Term.gray}ex: "Mercado; 152,30" • "Aluguel; 1200; 05/08"${Term.reset}',
-    );
-    Term.writeln(
-      '  ${Term.gray}Cole tudo de uma vez e finalize com uma linha vazia.${Term.reset}',
-    );
-    Term.writeln();
-
-    // Leitura em modo linha: permite colar o bloco inteiro de uma vez.
-    final lines = <String>[];
     if (!Term.isInteractive) {
       Term.error('O lote precisa de terminal interativo.');
       Term.pause();
       return;
     }
+
+    Term.writeln(
+      '  Tipo e conta valem para o lote; descrição, valor, data e categoria '
+      'são por linha.',
+    );
+    Term.writeln();
+    Term.writeln(
+      '  ${Term.bold}descrição; valor[; data][; categoria]${Term.reset}',
+    );
+    Term.writeln(
+      '  ${Term.gray}ex: "Mercado; 152,30; 05/08; Alimentação" • '
+      '"Uber; 24,90"${Term.reset}',
+    );
+    Term.writeln();
+
+    final typeIndex = Term.select(
+      'Tipo do lote',
+      items: [for (final t in TransactionType.values) t.label],
+      initialIndex: TransactionType.values.indexOf(TransactionType.expense),
+    );
+    if (typeIndex == null) return;
+    final type = TransactionType.values[typeIndex];
+    final isTransfer = type == TransactionType.transfer;
+
+    final account = await pickAccount(
+      isTransfer ? 'Conta de origem' : 'Conta do lote',
+    );
+    if (account == null) return;
+
+    db.Account? toAccount;
+    if (isTransfer) {
+      toAccount = await pickAccount('Conta de destino');
+      if (toAccount == null) return;
+      if (toAccount.id == account.id) {
+        Term.error('Conta de origem e destino não podem ser iguais.');
+        Term.pause();
+        return;
+      }
+    }
+
+    final categories = isTransfer
+        ? const <db.Category>[]
+        : await ctx.rawCategories(type: type.name);
+    final categoryIdsByName = <String, String>{
+      for (final c in categories) c.name.toLowerCase(): c.id,
+    };
+    final categoryNamesById = <String, String>{
+      for (final c in categories) c.id: c.name,
+    };
+
+    db.Category? category;
+    if (categories.isNotEmpty) {
+      final (chose, cat) = await Term.pickOptional<db.Category>(
+        'Categoria comum do lote (opcional)',
+        categories,
+        (c) => c.name,
+      );
+      if (!chose) return;
+      category = cat;
+    }
+
+    // Leitura em modo linha: permite colar o bloco inteiro de uma vez.
+    Term.clear();
+    Term.header('Lançar em lote — ${type.label}');
+    Term.writeln();
+    Term.writeln(
+      '  ${Term.gray}Uma linha por lançamento; linha vazia encerra.${Term.reset}',
+    );
+    Term.writeln();
+    final lines = <String>[];
     Term.exitRaw();
     while (true) {
       stdout.write('> ');
@@ -714,25 +782,14 @@ class TransactionsScreen extends Screen {
     Term.invalidateSize();
     if (lines.isEmpty) return;
 
-    final categories = await ctx.rawCategories(type: 'expense');
-    db.Category? category;
-    if (categories.isNotEmpty) {
-      final (chose, cat) = await pickCategoryOptional(
-        'Categoria comum do lote',
-        type: 'expense',
-      );
-      if (!chose) return;
-      category = cat;
-    }
-    final account = await pickAccount('Conta do lote');
-    if (account == null) return;
-
-    final now = DateTime.now();
     final parsed = parseBulkLines(
       lines,
       accountId: account.id,
       categoryId: category?.id,
-      now: now,
+      type: type.name,
+      toAccountId: toAccount?.id,
+      categoryIdsByName: categoryIdsByName,
+      now: DateTime.now(),
     );
     final items = parsed.items;
     final problems = parsed.problems;
@@ -750,23 +807,29 @@ class TransactionsScreen extends Screen {
     Term.clear();
     Term.header('Revisar lote — ${items.length} lançamento(s)');
     Term.writeln();
+    final showCategory = !isTransfer;
     for (final l in Term.table(
-      ['Data', 'Descrição', 'Valor'],
+      ['Data', 'Descrição', if (showCategory) 'Categoria', 'Valor'],
       [
         ...items.map(
           (i) => [
             Term.formatDate(i.date),
             i.description,
+            if (showCategory)
+              i.categoryId == null
+                  ? '—'
+                  : (categoryNamesById[i.categoryId] ?? '—'),
             Term.formatMoney(i.amount),
           ],
         ),
         [
           '',
           '${Term.bold}Total${Term.reset}',
-          '${Term.bold}${Term.formatMoney(items.fold<int>(0, (s, i) => s + i.amount))}${Term.reset}',
+          if (showCategory) '',
+          '${Term.bold}${Term.formatMoney(parsed.totalCents)}${Term.reset}',
         ],
       ],
-      aligns: ['l', 'l', 'r'],
+      aligns: ['l', 'l', if (showCategory) 'l', 'r'],
     )) {
       Term.writeln(l);
     }

@@ -44,6 +44,80 @@ void main() {
     });
   });
 
+  group('bulk com tipo/categoria por linha (paridade com a GUI)', () {
+    test('categoria por linha vence a categoria comum do lote', () {
+      final result = parseBulkLines(
+        ['Mercado; 100; 05/08/2026; Alimentação', 'Uber; 20; 05/08/2026'],
+        accountId: 'acc1',
+        categoryId: 'catOutros',
+        categoryIdsByName: {'alimentação': 'catFood'},
+        now: DateTime(2026, 8, 5),
+      );
+      expect(result.problems, isEmpty);
+      expect(result.items[0].categoryId, 'catFood');
+      expect(result.items[1].categoryId, 'catOutros');
+    });
+
+    test('receita: tipo compartilhado é aplicado a todas as linhas', () {
+      final result = parseBulkLines(
+        ['Salário; 3000', 'Freela; 500'],
+        accountId: 'acc1',
+        type: 'income',
+        now: DateTime(2026, 8, 5),
+      );
+      expect(result.items.map((i) => i.type), everyElement('income'));
+    });
+
+    test('transferência exige destino, ignora categoria e aceita descrição '
+        'vazia com fallback', () {
+      final semDestino = parseBulkLines(
+        ['; 100'],
+        accountId: 'acc1',
+        type: 'transfer',
+        now: DateTime(2026, 8, 5),
+      );
+      expect(semDestino.items, isEmpty);
+      expect(semDestino.problems.single, contains('conta de destino'));
+
+      final comDestino = parseBulkLines(
+        ['; 100', 'Poupança; 200; 05/08/2026'],
+        accountId: 'acc1',
+        type: 'transfer',
+        toAccountId: 'acc2',
+        now: DateTime(2026, 8, 5),
+      );
+      expect(comDestino.problems, isEmpty);
+      expect(comDestino.items[0].description, bulkTransferFallbackDescription);
+      expect(comDestino.items[0].toAccountId, 'acc2');
+      expect(comDestino.items[0].categoryId, isNull);
+    });
+
+    test('categoria desconhecida e categoria em transferência viram problema', () {
+      final desconhecida = parseBulkLines(
+        ['Mercado; 10; 05/08/2026; Inexistente'],
+        accountId: 'acc1',
+        categoryIdsByName: {'alimentação': 'catFood'},
+        now: DateTime(2026, 8, 5),
+      );
+      expect(desconhecida.items, isEmpty);
+      expect(desconhecida.problems.single, contains('categoria desconhecida'));
+
+      final transferComCategoria = parseBulkLines(
+        ['Poupança; 10; 05/08/2026; Alimentação'],
+        accountId: 'acc1',
+        type: 'transfer',
+        toAccountId: 'acc2',
+        categoryIdsByName: {'alimentação': 'catFood'},
+        now: DateTime(2026, 8, 5),
+      );
+      expect(transferComCategoria.items, isEmpty);
+      expect(
+        transferComCategoria.problems.single,
+        contains('não aceita categoria'),
+      );
+    });
+  });
+
   group('bulk via repositório (task 58)', () {
     test('cria todos os itens de uma vez e enfileira sync', () async {
       await db

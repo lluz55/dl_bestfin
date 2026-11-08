@@ -80,7 +80,11 @@ o `main()` despacha subcomandos para `runCli` **antes** de
   `predictCategory`) como sugestão/segunda passada; a tela de Transações
   tem "Lançar em lote" (colar linhas, revisão em tabela,
   `createTransactionsBulk`) e split por categoria com validação de soma
-  (mesmas tabelas e regras da GUI, task 31).
+  (mesmas tabelas e regras da GUI, task 31). O **Painel** (tela inicial)
+  expõe os mesmos dois atalhos do FAB da GUI: `n` = novo lançamento
+  (formulário completo, com sugestões) e `b` = lote (vários de uma vez),
+  delegando para `TransactionsScreen.createTransaction`/`createBulk` para
+  não duplicar formulário nem parser.
 - **Reconciliação (task 59):** atalho `r` em Contas → marcar/desmarcar
   lançamentos contra o extrato, painel de diferença e checkpoints via
   `ReconciliationDao`. Mesmos registros da GUI; reconciliação é local

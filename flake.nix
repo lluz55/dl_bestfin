@@ -84,6 +84,42 @@
 
         linuxDesktopDeps = [ pkgs.gtk3 pkgs.pcre2 pkgs.libepoxy pkgs.libsecret pkgs.libsysprof-capture ];
 
+        # Bibliotecas que o bundle resolve em runtime (autoPatchelf usa
+        # buildInputs para achar cada DT_NEEDED). A lista vem do
+        # pkgs/bestfin/package.nix do host, que já era usada com o mesmo bundle.
+        bestfinRuntimeDeps = with pkgs; [
+          stdenv.cc.cc.lib
+          atk
+          cairo
+          dbus
+          fontconfig
+          freetype
+          gdk-pixbuf
+          glib
+          gtk3
+          harfbuzz
+          libepoxy
+          libsecret
+          libxml2
+          pango
+          sqlite
+          systemd
+          libxkbcommon
+          libgcrypt
+          gsettings-desktop-schemas
+          xorg.libX11
+          xorg.libXcomposite
+          xorg.libXcursor
+          xorg.libXdamage
+          xorg.libXext
+          xorg.libXfixes
+          xorg.libXi
+          xorg.libXinerama
+          xorg.libXrandr
+          xorg.libXrender
+          xorg.libXtst
+        ];
+
         # sqlcipher_flutter_libs compila o SQLCipher no Linux e faz
         # `find_package(OpenSSL REQUIRED)` com OPENSSL_USE_STATIC_LIBS=ON,
         # exigindo libcrypto.a. Unimos headers (.dev) e libs estáticas (.out)
@@ -196,6 +232,25 @@
           '';
         };
 
+        # pdfrx baixa o PDFium do GitHub dentro do CMake quando o arquivo não
+        # existe — no sandbox do Nix não há rede. Esta FOD fornece o mesmo
+        # tarball que o plugin baixaria (chromium/7202, linux-x64).
+        pdfiumLinux = pkgs.fetchurl {
+          name = "pdfium-linux-x64.tgz";
+          url = "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F7202/pdfium-linux-x64.tgz";
+          sha256 = "0m2km6699nnpnr75fnvd8jd0wv3jy29cqaql3f7m6c1w387yqd1g";
+        };
+
+        # O plugin sqlcipher_flutter_libs roda `file(DOWNLOAD ...)` do
+        # amalgamation do SQLCipher dentro do CMake, sempre — sem rede no
+        # sandbox ele aborta o build. A FOD fornece o mesmo arquivo (mesmo hash
+        # SHA512 que o plugin verifica) e o preBuild troca o download por cópia.
+        sqlcipherAmalgamation = pkgs.fetchurl {
+          name = "sqlcipher.c";
+          url = "https://fsn1.your-objectstorage.com/simon-public/assets/sqlcipher/v4_10_0.c";
+          sha256 = "1jr8vzrd6x669layhcc7vfbliqzkj0bmzq2db3zfh9mwgh4fyy6y";
+        };
+
         # Build offline do bundle Linux dentro do sandbox do Nix.
         bestfinPackage = pkgs.stdenv.mkDerivation {
           pname = "bestfin";
@@ -210,7 +265,7 @@
             pkg-config
             makeWrapper
           ];
-          buildInputs = linuxDesktopDeps ++ [ pkgs.sqlite ];
+          buildInputs = bestfinRuntimeDeps;
 
           # O projeto raiz é Flutter, não CMake. O stdenv tentaria executar
           # CMake automaticamente só porque ele está em nativeBuildInputs;
@@ -229,11 +284,36 @@
             export OPENSSL_ROOT_DIR="${opensslJoined}"
             export PKG_CONFIG_PATH="${pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" linuxDesktopDeps}"
             export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath ([ pkgs.sqlite ] ++ linuxDesktopDeps)}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+            # Semeia o diretório que o CMake do pdfrx procura antes de tentar
+            # baixar (build/linux/x64/release/pdfium/chromium%2F7202).
+            mkdir -p 'build/linux/x64/release/pdfium/chromium%2F7202'
+            tar -xzf ${pdfiumLinux} -C 'build/linux/x64/release/pdfium/chromium%2F7202'
+
+            # Troca o `file(DOWNLOAD ...)` do sqlcipher pelo arquivo da FOD (o
+            # plugin baixa sempre, mesmo com o arquivo em cache) e aponta o
+            # add_library direto para o store path — evita depender de
+            # `file(COPY)`/diretório de build do plugin.
+            for cmake in ./pub-cache/hosted/pub.dev/sqlcipher_flutter_libs-*/linux/CMakeLists.txt; do
+              sed -i \
+                -e '/^file(DOWNLOAD .*sqlcipher[.]c.*$/d' \
+                -e 's|"[$]{CMAKE_CURRENT_BINARY_DIR}/sqlcipher[.]c"|"${sqlcipherAmalgamation}"|' \
+                "$cmake"
+              grep -q '${sqlcipherAmalgamation}' "$cmake"
+            done
           '';
 
           buildPhase = ''
             runHook preBuild
             flutter pub get --offline --no-example
+            # `*.g.dart`/`*.freezed.dart` estão no .gitignore, então o snapshot
+            # do Nix não traz o código gerado do drift/Riverpod — sem isso o
+            # build morre em erros de tipo (ex.: `db.Transaction`). Executa o
+            # build_runner pelo entrypoint do pacote (sem `dart run`, que faria
+            # um pub get implícito e tentaria rede: a FOD remove o `.cache`).
+            BUILD_RUNNER="$(echo ./pub-cache/hosted/pub.dev/build_runner-*/bin/build_runner.dart)"
+            dart --packages=.dart_tool/package_config.json "$BUILD_RUNNER" build \
+              --delete-conflicting-outputs
             flutter build linux --release --no-pub
             runHook postBuild
           '';
@@ -241,10 +321,26 @@
           installPhase = ''
             mkdir -p $out/lib/bestfin $out/bin
             cp -r build/linux/x64/release/bundle/. $out/lib/bestfin/
-            ln -s $out/lib/bestfin/bestfin $out/bin/bestfin
             wrapProgram $out/lib/bestfin/bestfin \
               --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.xdg-utils ]}" \
-              --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath ([ pkgs.sqlite ] ++ linuxDesktopDeps)}:$out/lib/bestfin/lib"
+              --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath bestfinRuntimeDeps}:$out/lib/bestfin/lib"
+
+            # `bin/bestfin` é um launcher (não symlink): sem sessão gráfica ele
+            # cai para Xvfb + Mesa llvmpipe, senão `tui`/`add`/`syncd`/`--help`
+            # morrem em "cannot open display" antes do dispatch da CLI.
+            binary="$out/lib/bestfin/bestfin" \
+            runtimeShell="${pkgs.runtimeShell}" \
+            xdgUtils="${pkgs.lib.makeBinPath [ pkgs.xdg-utils ]}" \
+            xvfbRun="${pkgs.xvfb-run}/bin/xvfb-run" \
+            mesa="${pkgs.mesa}" \
+            libglvnd="${pkgs.libglvnd}" \
+              substituteAll ${./nix/bestfin-launcher.sh} $out/bin/bestfin
+            chmod +x $out/bin/bestfin
+
+            # Os plugins Flutter saem com RPATH apontando para o diretório de
+            # build (/build/source/...), o que o fixup do Nix rejeita. Remove
+            # para o autoPatchelf recalcular com os caminhos do store.
+            find $out -name '*.so*' -exec ${pkgs.patchelf}/bin/patchelf --remove-rpath {} +
           '';
 
           passthru.exePath = "/bin/bestfin";

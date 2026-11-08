@@ -1,4 +1,5 @@
 import 'package:bestfin/cli/tui/screens/base.dart';
+import 'package:bestfin/cli/tui/screens/transactions_screen.dart';
 import 'package:bestfin/cli/tui/term.dart';
 import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/features/dashboard/domain/usecases/get_dashboard_data.dart';
@@ -98,7 +99,7 @@ class DashboardScreen extends Screen {
         '',
       ];
 
-      final action = _pagerWithPeriod(lines);
+      final action = await _pagerWithPeriod(lines);
       if (action == null) return;
     }
   }
@@ -137,7 +138,7 @@ class DashboardScreen extends Screen {
   }
 
   /// Pager com troca de período — devolve `null` quando o usuário sai.
-  bool? _pagerWithPeriod(List<String> lines) {
+  Future<bool?> _pagerWithPeriod(List<String> lines) async {
     var offset = 0;
     while (true) {
       final viewport = (Term.height - 6).clamp(3, 1000);
@@ -151,6 +152,8 @@ class DashboardScreen extends Screen {
       }
       Term.footer(const [
         TermAction('↑↓', 'rolar'),
+        TermAction('n', 'novo'),
+        TermAction('b', 'lote'),
         TermAction('p', 'período'),
         TermAction('q', 'voltar'),
       ]);
@@ -160,6 +163,17 @@ class DashboardScreen extends Screen {
           key.code == KeyCode.ctrlC ||
           key.is_('q')) {
         return null;
+      }
+      // Atalhos de lançamento na própria tela inicial, como o FAB da GUI
+      // (novo lançamento) e o “inserir vários” (lote). Delegam para a tela de
+      // transações para não duplicar o formulário nem o parser do lote.
+      if (key.is_('n')) {
+        await TransactionsScreen(ctx).createTransaction();
+        return true;
+      }
+      if (key.is_('b')) {
+        await TransactionsScreen(ctx).createBulk();
+        return true;
       }
       if (key.is_('p')) {
         final i = Term.select(
