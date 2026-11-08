@@ -75,13 +75,23 @@ contendo `identity: nsec1…`, `BESTFIN:1:<hex>` ou um mnemônico BIP39 de 24
 palavras) — o daemon detecta o formato e descriptografa in-process via `sops -d`,
 usando `SOPS_AGE_KEY_FILE` / `SOPS_AGE_KEY` (mesmo mecanismo do devShell e do
 sops-nix). O conteúdo descriptografado fica só em memória: nada é logado nem
-gravado no secure storage do app.
+gravado no secure storage do app. O `nsec1…` é procurado em qualquer ponto do
+arquivo, então a saída inteira do `keygen` (três linhas) serve como key-file.
 
 Para gerar uma identidade **nova** (um household novo, não o atual):
 
 ```bash
-bestfin keygen > sync.nsec   # stdout = exatamente uma linha nsec1…
-                             # stderr = npub, pubkey e o aviso de backup único
+bestfin keygen > sync.key   # stdout = nsec, npub e pubkey (uma por linha)
+                            # stderr = aviso de backup único
+nix run .#keygen > sync.key # mesma coisa pelo flake
+```
+
+O stdout é exatamente:
+
+```
+nsec: nsec1…
+npub: npub1…
+pubkey: <64 hex>
 ```
 
 Exit codes: `0` shutdown gracioso (SIGTERM/SIGINT), `1` erro de runtime,
@@ -195,7 +205,8 @@ Opções úteis: `--db <caminho>` aponta para outro `bestfin.sqlite`;
 
 **Sem sessão gráfica (SSH, TTY puro, systemd):** o embedder GTK do Linux exige
 um contexto EGL mesmo para comandos que nunca abrem janela (`tui`, `add`,
-`sync`, `syncd`, `--help`) — o Dart só roda depois que o `FlView` é criado.
+`sync`, `syncd`, `keygen`, `--help`) — o Dart só roda depois que o `FlView` é
+criado.
 Os apps do flake detectam a ausência de `DISPLAY`/`WAYLAND_DISPLAY` e reexecutam
 o binário sob `xvfb-run` com Mesa em `llvmpipe` (software, sem GPU). O
 stdin/stdout continuam sendo os do seu terminal, então a TUI funciona normal:
@@ -204,6 +215,7 @@ stdin/stdout continuam sendo os do seu terminal, então a TUI funciona normal:
 nix run .#bestfin -- tui      # headless-safe: Xvfb + llvmpipe automáticos
 nix run .#tui                 # atalho equivalente
 nix run .#bestfin -- add "mercado 50"   # idem para os demais subcomandos
+nix run .#keygen              # identidade nova (nsec/npub/pubkey no stdout)
 ```
 
 Em sessão gráfica nada muda (Xvfb não é usado). O mesmo vale para o unit do

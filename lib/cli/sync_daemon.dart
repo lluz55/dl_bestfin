@@ -143,7 +143,10 @@ String? _readKeyFile(String path) {
 ///
 /// Aceita `nsec1…`, o payload solto `BESTFIN:1:<hex>` e o mnemônico, ou um
 /// documento estruturado (YAML/JSON cifrado pelo SOPS como mapa — o SOPS não
-/// cifra strings soltas), ex: `identity: nsec1...`. Retorna null se nada casar.
+/// cifra strings soltas), ex: `identity: nsec1...`. O `nsec1…` é procurado em
+/// qualquer ponto do conteúdo, então o bloco de três linhas do
+/// `bestfin keygen` (`nsec:`/`npub:`/`pubkey:`) vale como key-file. Retorna
+/// null se nada casar.
 String? extractIdentityContent(String content) {
   final direct = content.trim();
   if (isIdentityToken(direct)) return direct;

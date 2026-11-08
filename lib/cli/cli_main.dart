@@ -310,21 +310,22 @@ Future<int> _runSyncDaemon({
 
 /// `bestfin keygen` — gera uma identidade nova com raiz `nsec1…`.
 ///
-/// stdout recebe exatamente uma linha com o nsec (para
-/// `bestfin keygen > sync.nsec`); npub/pubkey e o aviso de backup único vão
-/// para stderr, sem repetir o material secreto.
+/// stdout recebe o keypair em três linhas, nesta ordem: `nsec: nsec1…`,
+/// `npub: npub1…` e `pubkey: <hex>`. Como `extractIdentityContent` acha o
+/// token `nsec1…` em qualquer ponto do conteúdo, o arquivo inteiro
+/// (`bestfin keygen > sync.key`) é aceito como key-file do `syncd`. stderr
+/// recebe só o aviso de backup único — nenhum material de chave.
 Future<int> runKeygen({StringSink? out, StringSink? err}) async {
   final stdoutSink = out ?? stdout;
   final stderrSink = err ?? stderr;
   final material = await generateNsecIdentity();
-  stdoutSink.writeln(material.backupSecret);
-  stderrSink
-    ..writeln('npub:   ${material.npub}')
-    ..writeln('pubkey: ${material.pubkeyHex}')
-    ..writeln(
-      'Guarde o nsec acima em local seguro: é o único backup da identidade. '
-      'Quem tiver essa chave acessa seus dados sincronizados.',
-    );
+  stdoutSink
+    ..writeln('nsec: ${material.backupSecret}')
+    ..writeln('npub: ${material.npub}')
+    ..writeln('pubkey: ${material.pubkeyHex}');
+  stderrSink.writeln(
+    'Guarde o nsec acima em local seguro: é o único backup da identidade.',
+  );
   return 0;
 }
 
@@ -340,7 +341,7 @@ Uso:
   bestfin sync [--db <caminho>]             Sincroniza uma vez e sai (scripts)
   bestfin syncd --key-file <path>           Daemon headless de sync (systemd);
                                             arquivo de chave plano ou SOPS-criptografado
-  bestfin keygen                            Gera uma identidade nsec1… para syncd
+  bestfin keygen                            Gera um keypair nsec1…/npub1… para syncd
   bestfin --help                            Mostra esta ajuda
 
 Áreas disponíveis em "bestfin tui <área>":

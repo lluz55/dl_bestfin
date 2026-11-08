@@ -421,8 +421,8 @@
             set -euo pipefail
 
             # Nenhum subcomando é interceptado aqui — `keygen` inclusive:
-            # quem gera a identidade é o próprio binário (uma linha `nsec1…`
-            # em stdout), então o formato nunca diverge do resto da CLI. O
+            # quem gera a identidade é o próprio binário (nsec/npub/pubkey em
+            # stdout), então o formato nunca diverge do resto da CLI. O
             # caminho headless abaixo (Xvfb + Mesa llvmpipe) já cobre SSH,
             # systemd e outros ambientes sem sessão gráfica.
             ${ensureFreshBundleScript}
@@ -493,6 +493,19 @@
         # sendo o pacote reproduzível para consumo como flake input.
         apps.default = bestfinApp;
         apps.bestfin = bestfinApp;
+
+        # `nix run .#keygen` — gera um keypair NIP-19 novo (nsec/npub/pubkey em
+        # stdout) usando o MESMO binário, sem reimplementar a geração em
+        # shell/Nix: o wrapper headless do bestfinApp já cuida de Xvfb + Mesa
+        # llvmpipe (o embedder GTK inicializa antes do Dart despachar o
+        # subcomando) e só acrescentamos o argumento `keygen`.
+        # Uso: nix run .#keygen > sync.key
+        apps.keygen = {
+          type = "app";
+          program = "${pkgs.writeShellScriptBin "bestfin-keygen" ''
+            exec ${bestfinApp.program} keygen "$@"
+          ''}/bin/bestfin-keygen";
+        };
 
         apps.tui = {
           type = "app";

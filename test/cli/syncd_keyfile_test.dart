@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:bestfin/cli/sync_daemon.dart';
 import 'package:bestfin/core/database/app_database.dart';
+import 'package:bestfin/features/sync/data/services/e2e_crypto_service.dart';
+import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/domain/nip19.dart';
 
 // Identidade dummy — nunca usada em produção.
@@ -68,6 +70,20 @@ void main() {
       expect(extractIdentityContent('identity: $_kMnemonic\n'), _kMnemonic);
     });
 
+    test('bloco de três linhas do `bestfin keygen` (nsec/npub/pubkey)', () {
+      // Exatamente o que `bestfin keygen > sync.key` grava.
+      final pubkeyHex = E2ECryptoService.nostrPubkeyFromPrivkey(
+        E2ECryptoService.bytesToHex(Nip19.nsecToPrivkeyBytes(_kNsec)),
+      );
+      final keyFile =
+          'nsec: $_kNsec\n'
+          'npub: ${Nip19.npubFromPubkeyHex(pubkeyHex)}\n'
+          'pubkey: $pubkeyHex\n';
+
+      expect(extractIdentityContent(keyFile), _kNsec);
+      expect(extractIdentityContent(keyFile.trimRight()), _kNsec);
+    });
+
     test('conteúdo sem identidade retorna null', () {
       expect(extractIdentityContent('chave: valor qualquer\n'), isNull);
       expect(extractIdentityContent('BESTFIN:2:zzz'), isNull);
@@ -81,6 +97,26 @@ void main() {
   });
 
   group('runSyncDaemon', () {
+    test('key-file com o bloco de três linhas do keygen é aceito', () async {
+      final pubkeyHex = E2ECryptoService.nostrPubkeyFromPrivkey(
+        E2ECryptoService.bytesToHex(Nip19.nsecToPrivkeyBytes(_kNsec)),
+      );
+      final tmp = Directory.systemTemp.createTempSync('syncd-keygen');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final keyFile = File('${tmp.path}/sync.key')
+        ..writeAsStringSync(
+          'nsec: $_kNsec\n'
+          'npub: ${Nip19.npubFromPubkeyHex(pubkeyHex)}\n'
+          'pubkey: $pubkeyHex\n',
+        );
+
+      final identity = extractIdentityContent(keyFile.readAsStringSync());
+      expect(identity, _kNsec);
+      final material = await parseIdentity(identity!);
+      expect(material.backupSecret, _kNsec);
+      expect(material.pubkeyHex, pubkeyHex);
+    });
+
     test('key-file com nsec de checksum inválido sai com exit 1', () async {
       final tmp = Directory.systemTemp.createTempSync('syncd-nsec-invalido');
       addTearDown(() => tmp.deleteSync(recursive: true));
