@@ -753,7 +753,7 @@ class TransactionsScreen extends Screen {
 
     db.Category? category;
     if (categories.isNotEmpty) {
-      final (chose, cat) = await Term.pickOptional<db.Category>(
+      final (chose, cat) = Term.pickOptional<db.Category>(
         'Categoria comum do lote (opcional)',
         categories,
         (c) => c.name,
@@ -762,21 +762,67 @@ class TransactionsScreen extends Screen {
       category = cat;
     }
 
-    // Leitura em modo linha: permite colar o bloco inteiro de uma vez.
+    // Leitura em modo linha, guiada: nome → valor, e cada lançamento
+    // confirmado aparece logo abaixo do prompt. Linha vazia encerra.
     Term.clear();
     Term.header('Lançar em lote — ${type.label}');
     Term.writeln();
     Term.writeln(
-      '  ${Term.gray}Uma linha por lançamento; linha vazia encerra.${Term.reset}',
+      '  ${Term.gray}Digite o nome, Enter, e o valor na linha seguinte. '
+      'Linha vazia encerra.${Term.reset}',
+    );
+    Term.writeln(
+      '  ${Term.gray}Colar o bloco inteiro continua funcionando: cada linha '
+      'com ${Term.bold};${Term.reset}${Term.gray} é aceita como '
+      'descrição; valor[; data][; categoria].${Term.reset}',
     );
     Term.writeln();
     final lines = <String>[];
     Term.exitRaw();
     while (true) {
       stdout.write('> ');
-      final line = stdin.readLineSync();
-      if (line == null || line.trim().isEmpty) break;
-      lines.add(line.trim());
+      final first = stdin.readLineSync();
+      if (first == null || first.trim().isEmpty) break;
+      final description = first.trim();
+      var line = description;
+      if (!description.contains(';')) {
+        // Sem `;` na primeira linha: pede o valor (o resto é opcional e pode
+        // vir no mesmo campo: "152,30; 05/08/2026; Alimentação").
+        stdout.write('  Valor: ');
+        final value = stdin.readLineSync();
+        if (value == null || value.trim().isEmpty) {
+          stdout.writeln('  ${Term.gray}linha descartada${Term.reset}');
+          continue;
+        }
+        line = '$description; ${value.trim()}';
+      }
+
+      // Valida e ecoa o lançamento confirmado abaixo do prompt.
+      final preview = parseBulkLines(
+        [line],
+        accountId: account.id,
+        categoryId: category?.id,
+        type: type.name,
+        toAccountId: toAccount?.id,
+        categoryIdsByName: categoryIdsByName,
+        now: DateTime.now(),
+      );
+      if (preview.items.isEmpty) {
+        stdout.writeln(
+          '  ${Term.red}✗${Term.reset} ${preview.problems.first}',
+        );
+        continue;
+      }
+      final item = preview.items.single;
+      lines.add(line);
+      final categoryLabel = item.categoryId == null
+          ? ''
+          : '  ${categoryNamesById[item.categoryId] ?? ''}';
+      stdout.writeln(
+        '  ${Term.green}✓${Term.reset} ${Term.formatDate(item.date)}  '
+        '${item.description}  ${Term.formatMoney(item.amount)}'
+        '$categoryLabel',
+      );
     }
     Term.enterRaw();
     Term.invalidateSize();

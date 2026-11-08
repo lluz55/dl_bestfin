@@ -3,8 +3,8 @@
 ## Unreleased
 
 ### Adicionado
-- TUI: o **Painel** (tela inicial) ganhou os atalhos do FAB da GUI — `n` = novo lançamento (formulário completo, com sugestões do histórico) e `b` = lançar em lote, ambos delegando para `TransactionsScreen` para não duplicar formulário nem parser
-- TUI: lançamento em lote com paridade de campos da GUI — tipo do lote (receita/despesa/transferência) e conta compartilhados, descrição/valor/data/**categoria** por linha (`descrição; valor[; data][; categoria]`), transferência exigindo conta de destino e revisão em tabela antes de salvar
+- TUI: o **menu principal** (primeira tela do `bestfin tui`) e o **Painel** ganharam os atalhos do FAB da GUI — `n` = novo lançamento (formulário completo, com sugestões do histórico) e `b` = lançar em lote, ambos delegando para `TransactionsScreen` para não duplicar formulário nem parser
+- TUI: lançamento em lote com paridade de campos da GUI — tipo do lote (receita/despesa/transferência) e conta compartilhados, descrição/valor/data/**categoria** por linha (`descrição; valor[; data][; categoria]`), transferência exigindo conta de destino e revisão em tabela antes de salvar; entrada guiada (nome → valor, lançamento ecoado abaixo do prompt) sem perder o modo colar com `;`
 - Identidade raiz em `nsec1…` (NIP-19): `bestfin keygen` gera uma identidade nova com raiz nsec (stdout = uma linha `nsec1…`; stderr = npub/pubkey e o aviso de backup único), e a GUI/TUI criam, importam e pareiam por nsec. Identidades antigas (mnemônico BIP39 de 24 palavras / payload `BESTFIN:1:<hex>`) continuam funcionando com a mesma pubkey e o mesmo QR
 - Módulo NixOS `services.bestfin-syncd` para o daemon headless: usuário de sistema, SQLite em `/var/lib/bestfin-syncd`, `xvfb-run` + Mesa `llvmpipe` e hardening do unit; key-file em texto plano via `sops-nix` (`sops.secrets`) ou cifrado com SOPS lido pelo próprio daemon (`sops.enable`/`sops.ageKeyFile`)
 - `docs/okf`: conceitos de identidade de sync e do módulo NixOS do syncd; tasks 63 e 64

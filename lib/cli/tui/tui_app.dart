@@ -179,6 +179,10 @@ class TuiApp {
       await ctx.sync.start();
     } catch (_) {}
     try {
+      // Atalhos de lançamento já na primeira tela, como o FAB da GUI
+      // (novo lançamento) e o "inserir vários" (lote). `onAction` é sincrono:
+      // só marca a ação e encerra o menu para rodar o fluxo async abaixo.
+      String? pendingAction;
       while (true) {
         if (ctx.exitReason != null) {
           Term.restore();
@@ -192,7 +196,27 @@ class TuiApp {
           items: entries.map((e) => e.label).toList(),
           details: entries.map((e) => e.hint).toList(),
           subtitle: summary,
+          actions: const [
+            TermAction('n', 'novo lançamento'),
+            TermAction('b', 'lançar em lote'),
+          ],
+          onAction: (key, _) {
+            pendingAction = key;
+            return true;
+          },
         );
+
+        if (pendingAction != null) {
+          final action = pendingAction;
+          pendingAction = null;
+          final transactions = TransactionsScreen(ctx);
+          if (action == 'n') {
+            await transactions.createTransaction();
+          } else if (action == 'b') {
+            await transactions.createBulk();
+          }
+          continue;
+        }
         if (index == null) return 0;
 
         final screen = entries[index].build(ctx);
