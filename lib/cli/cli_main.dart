@@ -20,6 +20,7 @@ import 'package:bestfin/cli/db_path_resolver.dart';
 import 'package:bestfin/cli/llm_bridge.dart';
 import 'package:bestfin/cli/nl_parser.dart';
 import 'package:bestfin/cli/parse_result.dart';
+import 'package:bestfin/cli/syncd_identity.dart';
 import 'package:bestfin/cli/sync_daemon.dart';
 import 'package:bestfin/cli/system_one_transaction_refiner.dart';
 import 'package:bestfin/cli/tui/context.dart';
@@ -49,6 +50,7 @@ Future<int> runCli(List<String> args) async {
   // Extrai --db/--key-file (podem estar em qualquer posição)
   String? dbOverride;
   String? keyFileOverride;
+  var useSyncdIdentity = false;
   final filtered = <String>[];
   for (var i = 0; i < args.length; i++) {
     if (args[i] == '--db' && i + 1 < args.length) {
@@ -61,6 +63,8 @@ Future<int> runCli(List<String> args) async {
       i++;
     } else if (args[i].startsWith('--key-file=')) {
       keyFileOverride = args[i].substring(11);
+    } else if (args[i] == '--use-syncd') {
+      useSyncdIdentity = true;
     } else {
       filtered.add(args[i]);
     }
@@ -93,6 +97,7 @@ Future<int> runCli(List<String> args) async {
         dbOverride: dbOverride,
         area: phrase,
         keyFile: keyFileOverride,
+        useSyncd: useSyncdIdentity,
       );
     case 'sync':
       return _runSyncOnce(dbOverride: dbOverride, extra: phraseParts);
@@ -109,6 +114,38 @@ Future<int> runCli(List<String> args) async {
       _printHelp();
       return 2;
   }
+}
+
+/// Resolve de onde a TUI tira a identidade de sync.
+///
+/// Prioridade: `--key-file` → `BESTFIN_SYNC_KEYFILE` → identidade do `syncd`
+/// desta máquina (descoberta na unit) quando legível. Com [useSyncd] a ausência
+/// vira erro explícito em vez de seguir sem identidade.
+Future<(String?, String?)> _resolveTuiIdentityPath({
+  String? keyFile,
+  required bool useSyncd,
+}) async {
+  final explicit = keyFile ?? Platform.environment['BESTFIN_SYNC_KEYFILE'];
+  if (explicit != null && explicit.trim().isNotEmpty) {
+    return (explicit.trim(), null);
+  }
+
+  final discovered = await discoverSyncdKeyFile();
+  if (discovered != null) {
+    stderr.writeln('tui: usando a identidade do syncd desta máquina.');
+    return (discovered, null);
+  }
+
+  if (useSyncd) {
+    return (
+      null,
+      'tui: --use-syncd não encontrou o key-file do syncd nesta máquina.\n'
+          'Confira `systemctl status bestfin-syncd` e se o secret é legível\n'
+          'pelo seu usuário (no NixOS: '
+          'services.bestfin-syncd.sops.shareWithUsers).',
+    );
+  }
+  return (null, null);
 }
 
 /// Garante um arquivo de banco utilizável: cria um vazio quando ainda não
@@ -139,16 +176,24 @@ Future<int> _runFullTui({
   String? dbOverride,
   String area = '',
   String? keyFile,
+  bool useSyncd = false,
 }) async {
   final dbPath = resolveBestfinDbPath(override: dbOverride);
   if (!_ensureDbFile(dbPath)) return 1;
 
-  // Identidade via key-file (ou BESTFIN_SYNC_KEYFILE): ativa em memória, sem
-  // tocar no armazenamento seguro — o caminho para host sem keyring/Secret
-  // Service (mesmo arquivo que o `syncd` usa, inclusive cifrado com SOPS).
-  final keyPath = keyFile ?? Platform.environment['BESTFIN_SYNC_KEYFILE'];
-  if (keyPath != null && keyPath.trim().isNotEmpty) {
-    final material = await readIdentityKeyFile(keyPath.trim());
+  // Identidade: `--key-file`/`BESTFIN_SYNC_KEYFILE` têm prioridade; sem eles,
+  // usa a identidade do `syncd` desta mesma máquina (lê o arquivo que a unit
+  // aponta), sem gravar nada no secure storage.
+  final (keyPath, identityError) = await _resolveTuiIdentityPath(
+    keyFile: keyFile,
+    useSyncd: useSyncd,
+  );
+  if (identityError != null) {
+    stderr.writeln(identityError);
+    return 1;
+  }
+  if (keyPath != null) {
+    final material = await readIdentityKeyFile(keyPath);
     if (material == null) {
       stderr.writeln(
         'tui: arquivo de chave ilegível ou sem identidade válida (nsec1…, '

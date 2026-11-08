@@ -96,6 +96,14 @@ o `main()` despacha subcomandos para `runCli` **antes** de
   como `descrição; valor[; data][; categoria]`. A **data do lote** é
   perguntada antes das linhas (`Enter = hoje`) e cada linha pode
   sobrescrevê-la informando `dd/mm/aaaa` como terceiro campo.
+- **Identidade do syncd na mesma máquina:** `--use-syncd` (CLI/TUI) e
+  `--use-syncd` (GUI) descobrem o `--key-file` da unit
+  `bestfin-syncd.service` via `systemctl show` (`lib/cli/syncd_identity.dart`),
+  caem no secret padrão do sops-nix e ativam a identidade em memória — sem
+  IPC e sem expor a chave por socket. O módulo expõe
+  `sops.shareWithUsers` (secret `0440` + grupo do serviço); o host adiciona o
+  usuário ao grupo. Sem `--use-syncd`, a descoberta ainda é tentada
+  automaticamente.
 - **Identidade sem keyring:** `bestfin tui --key-file <arquivo>` (ou
   `BESTFIN_SYNC_KEYFILE`) ativa a identidade de sync a partir do mesmo
   key-file do `syncd` (`nsec1…`, `BESTFIN:1:<hex>`, mnemônico ou blob SOPS)

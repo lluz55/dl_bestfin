@@ -203,14 +203,33 @@ use cases da GUI, então entram normalmente na fila de sincronização.
 Opções úteis: `--db <caminho>` aponta para outro `bestfin.sqlite`;
 `--key-file <arquivo>` (ou `BESTFIN_SYNC_KEYFILE`) ativa a identidade de sync a
 partir do arquivo — `nsec1…`, `BESTFIN:1:<hex>`, mnemônico ou o blob cifrado
-com SOPS — **sem** gravar no secure storage; `BESTFIN_TUI=0` força o modo não
-interativo em scripts.
+com SOPS — **sem** gravar no secure storage; `--use-syncd` usa a identidade do
+`syncd` que roda **nesta máquina** (lê o `--key-file` da unit
+`bestfin-syncd.service`, ou o secret padrão do sops-nix); `BESTFIN_TUI=0` força
+o modo não interativo em scripts.
+
+Sem `--key-file` nem `--use-syncd`, a TUI tenta a identidade do `syncd`
+automaticamente e só segue sem identidade se nada for encontrado.
+
+```bash
+nix run .#bestfin -- tui --use-syncd          # mesma identidade do daemon
+nix run .#bestfin -- --use-syncd              # GUI idem
+```
+
+No NixOS, para o seu usuário poder ler o secret do daemon (modo `0440`):
+
+```nix
+services.bestfin-syncd.sops.shareWithUsers = [ "lluz" ];
+users.users.lluz.extraGroups = [ "bestfin-syncd" ];
+```
+
+> Quem lê o secret controla a identidade: assina eventos no relay e decifra o
+> histórico sincronizado. Habilite só em máquina de confiança.
 
 > Em host sem keyring/Secret Service (ex.: COSMIC sem `gnome-keyring`) o
 > `flutter_secure_storage` não funciona: importar a identidade pela TUI a deixa
 > válida **só na sessão** (a tela avisa), e a forma permanente é
-> `bestfin tui --key-file /run/secrets/nostr/dl-bestfin-syncd` (o mesmo arquivo
-> do `syncd`) ou ativar o keyring no host.
+> `bestfin tui --use-syncd` (ou `--key-file`) ou ativar o keyring no host.
 
 **Sem sessão gráfica (SSH, TTY puro, systemd):** o embedder GTK do Linux exige
 um contexto EGL mesmo para comandos que nunca abrem janela (`tui`, `add`,

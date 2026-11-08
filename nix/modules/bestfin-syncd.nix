@@ -133,6 +133,25 @@ in
         reading `keyFile` as a SOPS-encrypted document (adds `sops` to the
         unit PATH — the daemon runs `sops -d` itself)'';
 
+      shareWithUsers = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [ "lluz" ];
+        description = ''
+          Usuários interativos que podem LER o secret para usar a mesma
+          identidade do daemon (`bestfin tui --use-syncd`). Liga `mode =
+          "0440"` no secret (grupo do serviço).
+
+          O módulo **não** mexe em `users.users` (definir usuários a partir de
+          uma condição que lê `config` no `mkMerge` gera recursão infinita):
+          adicione cada usuário ao grupo do serviço no host, ex.
+          `users.users.lluz.extraGroups = [ "bestfin-syncd" ];`.
+
+          Atenção: quem lê o secret controla a identidade — assina eventos no
+          relay e decifra todo o histórico sincronizado.
+        '';
+      };
+
       ageKeyFile = lib.mkOption {
         type = lib.types.nullOr lib.types.path;
         default = null;
@@ -230,7 +249,11 @@ in
         ${cfg.sopsSecret} = {
           owner = lib.mkDefault cfg.user;
           group = lib.mkDefault cfg.group;
-          mode = lib.mkDefault "0400";
+          # Compartilhado com usuários interativos (`sops.shareWithUsers`), o
+          # secret precisa de leitura de grupo; sozinho fica só do dono.
+          mode = lib.mkDefault (
+            if cfg.sops.shareWithUsers == [ ] then "0400" else "0440"
+          );
           # `mkAfter` (não `mkDefault`): uma lista declarada pelo operador é
           # preservada e o serviço é apenas acrescentado a ela.
           restartUnits = lib.mkAfter [ "bestfin-syncd.service" ];

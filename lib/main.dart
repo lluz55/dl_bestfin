@@ -43,6 +43,9 @@ import 'package:bestfin/features/sync/presentation/providers/sync_provider.dart'
 import 'package:bestfin/features/transactions/presentation/providers/transactions_provider.dart';
 import 'package:mcp_toolkit/mcp_toolkit.dart';
 import 'package:bestfin/cli/cli_main.dart';
+import 'package:bestfin/cli/sync_daemon.dart';
+import 'package:bestfin/cli/syncd_identity.dart';
+import 'package:bestfin/features/sync/data/services/nostr_sync_service.dart';
 
 void main(List<String> args) async {
   // Modo CLI/TUI — intercepta antes de qualquer inicialização Flutter.
@@ -79,6 +82,26 @@ void main(List<String> args) async {
       // widgets nunca seja construída — nenhum frame, nenhuma janela GTK.
       final code = await runCli(args);
       exit(code);
+    }
+  }
+
+  // GUI: `--use-syncd` usa a identidade do `syncd` que roda nesta máquina
+  // (mesmo arquivo da unit), sem passar pelo keyring/secure storage.
+  if (args.contains('--use-syncd')) {
+    final path = await discoverSyncdKeyFile();
+    if (path == null) {
+      debugPrint(
+        '[main] --use-syncd: key-file do syncd não encontrado ou sem '
+        'permissão de leitura',
+      );
+    } else {
+      final material = await readIdentityKeyFile(path);
+      if (material == null) {
+        debugPrint('[main] --use-syncd: arquivo sem identidade válida');
+      } else {
+        NostrSyncService.inMemoryIdentityOverride = material;
+        debugPrint('[main] --use-syncd: identidade do syncd ativada');
+      }
     }
   }
 
