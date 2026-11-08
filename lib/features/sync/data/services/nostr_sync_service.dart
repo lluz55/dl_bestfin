@@ -81,6 +81,16 @@ const defaultRelays = [
 class NostrSyncService implements SyncTransport {
   static const _storage = FlutterSecureStorage();
 
+  /// Identidade a ativar sem passar pelo armazenamento seguro: usada por
+  /// `bestfin tui --key-file` (host sem keyring/Secret Service) e consumida
+  /// uma única vez pelo próximo [loadIdentity]. A chave nunca é persistida.
+  static SyncKeyMaterial? inMemoryIdentityOverride;
+
+  /// Última falha ao persistir a identidade (ex.: keyring indisponível).
+  /// Nesse caso a identidade continua ativa na sessão, mas não sobrevive a
+  /// um reinício — a UI avisa em vez de estourar.
+  Object? lastPersistenceError;
+
   final AppDatabase _db;
   List<String> relays;
 
@@ -169,6 +179,12 @@ class NostrSyncService implements SyncTransport {
   @override
   Future<SyncIdentity?> loadIdentity() async {
     if (_identity != null) return _identity;
+    final override = inMemoryIdentityOverride;
+    if (override != null) {
+      // One-shot: a próxima leitura volta a olhar o armazenamento seguro.
+      inMemoryIdentityOverride = null;
+      return _restoreIdentity(override);
+    }
     try {
       final encMK = await _storage.read(key: _encMasterKeyKey);
       final kdfSalt = await _storage.read(key: _kdfSaltKey);
@@ -897,7 +913,20 @@ class NostrSyncService implements SyncTransport {
     final identity = await _restoreIdentity(material);
 
     // Persist the identity root (masterKey + nsec for nsec identities).
-    await _persistIdentity(material);
+    // Num host sem keyring/Secret Service (ex.: COSMIC sem gnome-keyring) o
+    // plugin de armazenamento seguro estoura com `Null check operator used on
+    // a null value`; isso não pode derrubar o import — a identidade fica
+    // ativa na sessão e a UI avisa que ela não será lembrada no próximo boot.
+    try {
+      await _persistIdentity(material);
+      lastPersistenceError = null;
+    } on Object catch (e, st) {
+      lastPersistenceError = e;
+      debugPrint(
+        '[Sync] identidade ativa só nesta sessão: falha ao gravar no '
+        'armazenamento seguro: $e\n$st',
+      );
+    }
 
     return identity;
   }

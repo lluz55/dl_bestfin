@@ -7,6 +7,29 @@ import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/data/services/sync_service.dart';
 import 'package:bestfin/cli/tui/sync_engine.dart';
 
+/// Lê e resolve a identidade de um key-file (texto plano ou cifrado com
+/// SOPS), aceitando o bloco do `bestfin keygen`, `nsec1…` solto,
+/// `BESTFIN:1:<hex>` e mnemônico de 24 palavras.
+///
+/// Retorna `null` quando o arquivo é ilegível ou não contém identidade válida
+/// (mensagens nunca incluem material da chave).
+Future<SyncKeyMaterial?> readIdentityKeyFile(String path) async {
+  final content = _readKeyFile(path);
+  if (content == null) return null;
+  var identity = extractIdentityContent(content);
+  if (identity == null) {
+    // Não é uma identidade válida — pode ser um arquivo cifrado com SOPS.
+    final decrypted = await decryptKeyFileWithSops(path);
+    if (decrypted != null) identity = extractIdentityContent(decrypted);
+  }
+  if (identity == null) return null;
+  try {
+    return await parseIdentity(identity);
+  } on FormatException {
+    return null;
+  }
+}
+
 /// `bestfin syncd` — daemon headless de sincronização (task 61).
 ///
 /// Roda o mesmo [TuiSyncEngine] da TUI (live subscription Nostr, push com

@@ -46,8 +46,9 @@ Future<int> runCli(List<String> args) async {
     return 0;
   }
 
-  // Extrai --db flag (pode estar em qualquer posição)
+  // Extrai --db/--key-file (podem estar em qualquer posição)
   String? dbOverride;
+  String? keyFileOverride;
   final filtered = <String>[];
   for (var i = 0; i < args.length; i++) {
     if (args[i] == '--db' && i + 1 < args.length) {
@@ -55,6 +56,11 @@ Future<int> runCli(List<String> args) async {
       i++;
     } else if (args[i].startsWith('--db=')) {
       dbOverride = args[i].substring(5);
+    } else if (args[i] == '--key-file' && i + 1 < args.length) {
+      keyFileOverride = args[i + 1];
+      i++;
+    } else if (args[i].startsWith('--key-file=')) {
+      keyFileOverride = args[i].substring(11);
     } else {
       filtered.add(args[i]);
     }
@@ -83,7 +89,11 @@ Future<int> runCli(List<String> args) async {
         return _runAddPhrase(phrase, dbOverride: dbOverride);
       }
     case 'tui':
-      return _runFullTui(dbOverride: dbOverride, area: phrase);
+      return _runFullTui(
+        dbOverride: dbOverride,
+        area: phrase,
+        keyFile: keyFileOverride,
+      );
     case 'sync':
       return _runSyncOnce(dbOverride: dbOverride, extra: phraseParts);
     case 'syncd':
@@ -125,9 +135,29 @@ bool _ensureDbFile(String dbPath) {
 /// Abre a TUI completa — todas as áreas do app pelo terminal.
 ///
 /// [area] opcional pula direto para uma tela (`bestfin tui metas`).
-Future<int> _runFullTui({String? dbOverride, String area = ''}) async {
+Future<int> _runFullTui({
+  String? dbOverride,
+  String area = '',
+  String? keyFile,
+}) async {
   final dbPath = resolveBestfinDbPath(override: dbOverride);
   if (!_ensureDbFile(dbPath)) return 1;
+
+  // Identidade via key-file (ou BESTFIN_SYNC_KEYFILE): ativa em memória, sem
+  // tocar no armazenamento seguro — o caminho para host sem keyring/Secret
+  // Service (mesmo arquivo que o `syncd` usa, inclusive cifrado com SOPS).
+  final keyPath = keyFile ?? Platform.environment['BESTFIN_SYNC_KEYFILE'];
+  if (keyPath != null && keyPath.trim().isNotEmpty) {
+    final material = await readIdentityKeyFile(keyPath.trim());
+    if (material == null) {
+      stderr.writeln(
+        'tui: arquivo de chave ilegível ou sem identidade válida (nsec1…, '
+        'BESTFIN:1:<hex> ou mnemônico de 24 palavras; texto plano ou SOPS).',
+      );
+      return 1;
+    }
+    NostrSyncService.inMemoryIdentityOverride = material;
+  }
 
   AppDatabase? db;
   try {
@@ -336,6 +366,9 @@ BestFin — interface de terminal
 Uso:
   bestfin tui [--db <caminho>]              Abre o app completo no terminal
   bestfin tui <área> [--db <caminho>]       Abre direto em uma área
+  bestfin tui --key-file <path>             Usa a identidade do arquivo (nsec1…,
+                                            BESTFIN:1, mnemônico ou SOPS) só nesta
+                                            sessão, sem keyring/secure storage
   bestfin add "<frase>" [--db <caminho>]   Cria transação por linguagem natural
   bestfin add [--db <caminho>]              Assistente rápido de lançamento
   bestfin sync [--db <caminho>]             Sincroniza uma vez e sai (scripts)

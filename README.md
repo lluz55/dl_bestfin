@@ -201,7 +201,16 @@ os atalhos de cada tela aparecem no rodapé. As escritas passam pelos mesmos
 use cases da GUI, então entram normalmente na fila de sincronização.
 
 Opções úteis: `--db <caminho>` aponta para outro `bestfin.sqlite`;
-`BESTFIN_TUI=0` força o modo não interativo em scripts.
+`--key-file <arquivo>` (ou `BESTFIN_SYNC_KEYFILE`) ativa a identidade de sync a
+partir do arquivo — `nsec1…`, `BESTFIN:1:<hex>`, mnemônico ou o blob cifrado
+com SOPS — **sem** gravar no secure storage; `BESTFIN_TUI=0` força o modo não
+interativo em scripts.
+
+> Em host sem keyring/Secret Service (ex.: COSMIC sem `gnome-keyring`) o
+> `flutter_secure_storage` não funciona: importar a identidade pela TUI a deixa
+> válida **só na sessão** (a tela avisa), e a forma permanente é
+> `bestfin tui --key-file /run/secrets/nostr/dl-bestfin-syncd` (o mesmo arquivo
+> do `syncd`) ou ativar o keyring no host.
 
 **Sem sessão gráfica (SSH, TTY puro, systemd):** o embedder GTK do Linux exige
 um contexto EGL mesmo para comandos que nunca abrem janela (`tui`, `add`,

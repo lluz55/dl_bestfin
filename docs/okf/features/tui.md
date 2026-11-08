@@ -96,6 +96,14 @@ o `main()` despacha subcomandos para `runCli` **antes** de
   como `descrição; valor[; data][; categoria]`. A **data do lote** é
   perguntada antes das linhas (`Enter = hoje`) e cada linha pode
   sobrescrevê-la informando `dd/mm/aaaa` como terceiro campo.
+- **Identidade sem keyring:** `bestfin tui --key-file <arquivo>` (ou
+  `BESTFIN_SYNC_KEYFILE`) ativa a identidade de sync a partir do mesmo
+  key-file do `syncd` (`nsec1…`, `BESTFIN:1:<hex>`, mnemônico ou blob SOPS)
+  com `NostrSyncService.inMemoryIdentityOverride` — nada é gravado no
+  secure storage. Num host sem Secret Service o import pela tela avisa que a
+  identidade vale só para a sessão em vez de estourar
+  `Null check operator used on a null value` (falha do
+  `flutter_secure_storage` sem keyring).
 - **Inputs mascarados (data e valor):** `Term.inputDate`/`Term.inputMoney`
   usam máscara reativa de `lib/cli/tui/input_masks.dart`. Data: digitar
   `10072026` ⇒ `10/07/2026`; `100726` ⇒ `2026`; `1007` ⇒ `10/07` + ano atual

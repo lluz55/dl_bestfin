@@ -288,6 +288,16 @@ class SyncScreen extends Screen {
           final imported = await transport.importIdentity(raw.trim());
           Term.writeln();
           Term.success('Identidade importada: ${imported.publicKey}');
+          if (transport.lastPersistenceError != null) {
+            // Host sem keyring/Secret Service: a identidade vale para esta
+            // sessão, mas não é lembrada no próximo boot.
+            Term.writeln();
+            Term.warn(
+              'Esta máquina não tem keyring/Secret Service ativo: a '
+              'identidade vale só nesta sessão. Use `bestfin tui --key-file '
+              '<arquivo>` (ou ative o gnome-keyring) para torná-la permanente.',
+            );
+          }
           Term.pause();
         case 2:
           if (!Term.confirm('Sair da identidade neste dispositivo?')) return;

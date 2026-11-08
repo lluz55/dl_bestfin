@@ -4,6 +4,7 @@
 
 ### Adicionado
 - TUI: campos de data e valor com máscara reativa — data `dd/mm/aaaa` preenchida conforme digita (6 dígitos lidos como `20aa`, 4 completam o ano atual, Enter vazio mantém a data inicial ou hoje, placeholder com a data de hoje) e valor `0,00` preenchido da direita para a esquerda com separador de milhar (`123456` → `1.234,56`), continuando do valor existente ao editar; nos dois, só dígitos, cursor fixo no fim e zero recusado (exceto campo intocado com valor inicial)
+- TUI: `bestfin tui --key-file <arquivo>` (ou `BESTFIN_SYNC_KEYFILE`) ativa a identidade de sync do key-file (nsec1…/BESTFIN:1/mnemônico/SOPS) sem gravar no secure storage — mesmo caminho do `syncd`
 - TUI: o **menu principal** (primeira tela do `bestfin tui`) e o **Painel** ganharam os atalhos do FAB da GUI — `n` = novo lançamento (formulário completo, com sugestões do histórico) e `b` = lançar em lote, ambos delegando para `TransactionsScreen` para não duplicar formulário nem parser
 - TUI: lançamento em lote com paridade de campos da GUI — tipo do lote (receita/despesa/transferência) e conta compartilhados, descrição/valor/data/**categoria** por linha (`descrição; valor[; data][; categoria]`), transferência exigindo conta de destino e revisão em tabela antes de salvar; entrada guiada (nome → valor, lançamento ecoado abaixo do prompt) sem perder o modo colar com `;`; data do lote compartilhada (Enter = hoje) sobrescrevível por linha com `dd/mm/aaaa`
 - Identidade raiz em `nsec1…` (NIP-19): `bestfin keygen` gera uma identidade nova com raiz nsec (stdout = uma linha `nsec1…`; stderr = npub/pubkey e o aviso de backup único), e a GUI/TUI criam, importam e pareiam por nsec. Identidades antigas (mnemônico BIP39 de 24 palavras / payload `BESTFIN:1:<hex>`) continuam funcionando com a mesma pubkey e o mesmo QR
@@ -12,6 +13,7 @@
 - `docs/okf`: conceitos de identidade de sync e do módulo NixOS do syncd; tasks 63 e 64
 
 ### Corrigido
+- TUI: importar identidade num host sem keyring/Secret Service não estoura mais com `Null check operator used on a null value` (falha do `flutter_secure_storage`); a identidade fica válida só na sessão e a tela avisa
 - Banco corrompido/truncado (restauração interrompida, cópia parcial) agora é detectado antes de abrir (`inspectSqliteFile`: assinatura, tamanho mínimo e page size) e posto de quarentena em `<banco>.corrupt-<timestamp>`, em vez de estourar `SqliteException(26): file is not a database` no primeiro acesso — vale para o app, a CLI/TUI e o `syncd`
 - Restauração de backup rejeita arquivos truncados com `FormatException` antes de sobrescrever o banco ativo
 - `parseIdentity` traduz nsec com escalar inválido (checksum válido, chave sem pubkey secp256k1) em `FormatException` em vez de `TypeError`
