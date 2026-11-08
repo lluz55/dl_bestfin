@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:bestfin/cli/bulk_parser.dart';
 import 'package:bestfin/cli/nl_parser.dart';
@@ -768,44 +767,44 @@ class TransactionsScreen extends Screen {
     final date = Term.inputDate('Data do lote');
     if (date == null) return;
 
-    // Leitura em modo linha, guiada: nome → valor, e cada lançamento
-    // confirmado aparece logo abaixo do prompt. Linha vazia encerra.
+    // Entrada guiada em modo raw (mesmos editores dos outros campos): nome no
+    // prompt `>`, valor no campo mascarado (só dígitos, vírgula em tempo
+    // real), cada lançamento confirmado ecoado abaixo. Enter em vazio no nome
+    // encerra; Esc cancela o lote. Categoria/data da linha continuam
+    // disponíveis pelo modo colar (`nome; valor; dd/mm/aaaa; categoria`).
     Term.clear();
     Term.header('Lançar em lote — ${type.label}');
     Term.writeln();
     Term.writeln(
-      '  ${Term.gray}Digite o nome, Enter, e o valor na linha seguinte. '
-      'Linha vazia encerra.${Term.reset}',
+      '  ${Term.gray}Digite o nome, Enter, e o valor no campo abaixo. '
+      'Enter em vazio encerra; Esc cancela.${Term.reset}',
     );
     Term.writeln(
       '  ${Term.gray}Data do lote: ${Term.bold}${Term.formatDate(date)}${Term.reset}'
       '${Term.gray} — sobrescreva por linha com '
-      '${Term.bold}descrição; valor; dd/mm/aaaa${Term.reset}',
-    );
-    Term.writeln(
-      '  ${Term.gray}Colar o bloco inteiro continua funcionando: cada linha '
-      'com ${Term.bold};${Term.reset}${Term.gray} é aceita como '
-      'descrição; valor[; data][; categoria].${Term.reset}',
+      '${Term.bold}descrição; valor; dd/mm/aaaa; categoria${Term.reset}',
     );
     Term.writeln();
     final lines = <String>[];
-    Term.exitRaw();
     while (true) {
-      stdout.write('> ');
-      final first = stdin.readLineSync();
-      if (first == null || first.trim().isEmpty) break;
-      final description = first.trim();
+      final name = Term.input(
+        '>',
+        placeholder: 'nome do lançamento (Enter em vazio encerra)',
+      );
+      if (name == null) return; // Esc cancela o lote inteiro.
+      final description = name.trim();
+      if (description.isEmpty) break;
+
+      // Linha colada já completa (`nome; valor[; data][; categoria]`).
       var line = description;
       if (!description.contains(';')) {
-        // Sem `;` na primeira linha: pede o valor (o resto é opcional e pode
-        // vir no mesmo campo: "152,30; 05/08/2026; Alimentação").
-        stdout.write('  Valor: ');
-        final value = stdin.readLineSync();
-        if (value == null || value.trim().isEmpty) {
-          stdout.writeln('  ${Term.gray}linha descartada${Term.reset}');
-          continue;
-        }
-        line = '$description; ${value.trim()}';
+        // Campo de valor mascarado: vazio re-pergunta (não descarta o nome
+        // já digitado) e Esc cancela. `allowEmpty: false` é o que mantém a
+        // descrição e pede o valor de novo em vez de perder a linha.
+        final cents = Term.inputMoney('  Valor');
+        if (cents == null) return; // Esc cancela o lote inteiro.
+        final amountText = (cents / 100).toStringAsFixed(2).replaceAll('.', ',');
+        line = '$description; $amountText';
       }
 
       // Valida e ecoa o lançamento confirmado abaixo do prompt.
@@ -819,7 +818,7 @@ class TransactionsScreen extends Screen {
         date: date,
       );
       if (preview.items.isEmpty) {
-        stdout.writeln(
+        Term.writeln(
           '  ${Term.red}✗${Term.reset} ${preview.problems.first}',
         );
         continue;
@@ -829,13 +828,12 @@ class TransactionsScreen extends Screen {
       final categoryLabel = item.categoryId == null
           ? ''
           : '  ${categoryNamesById[item.categoryId] ?? ''}';
-      stdout.writeln(
+      Term.writeln(
         '  ${Term.green}✓${Term.reset} ${Term.formatDate(item.date)}  '
         '${item.description}  ${Term.formatMoney(item.amount)}'
         '$categoryLabel',
       );
     }
-    Term.enterRaw();
     Term.invalidateSize();
     if (lines.isEmpty) return;
 

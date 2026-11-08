@@ -86,14 +86,16 @@ o `main()` despacha subcomandos para `runCli` **antes** de
   `b` = lote (vários de uma vez), delegando para
   `TransactionsScreen.createTransaction`/`createBulk` para não duplicar
   formulário nem parser. O lote segue o modelo da tela da GUI — tipo e
-  conta do lote, categoria por linha — e a entrada é **guiada**: digite o
-  nome, Enter, e o valor na linha seguinte; cada lançamento confirmado é
-  ecoado abaixo do prompt (`✓ data descrição valor categoria`) e grava por
-  `createTransactionsBulk` após a revisão em tabela. Colar o bloco inteiro
-  continua valendo: linha com `;` é aceita como
-  `descrição; valor[; data][; categoria]`. A **data do lote** é perguntada
-  antes das linhas (`Enter = hoje`) e cada linha pode sobrescrevê-la
-  informando `dd/mm/aaaa` como terceiro campo.
+  conta do lote, categoria por linha — e a entrada é **guiada**: nome no
+  prompt `>`, Enter, e o valor no **campo mascarado** (centavos da direita
+  para a esquerda, vírgula em tempo real); valor vazio **repergunta**
+  mantendo o nome já digitado, `Esc` cancela o lote e cada lançamento
+  confirmado é ecoado abaixo do prompt (`✓ data descrição valor
+  categoria`), gravando por `createTransactionsBulk` após a revisão em
+  tabela. Colar o bloco inteiro continua valendo: linha com `;` é aceita
+  como `descrição; valor[; data][; categoria]`. A **data do lote** é
+  perguntada antes das linhas (`Enter = hoje`) e cada linha pode
+  sobrescrevê-la informando `dd/mm/aaaa` como terceiro campo.
 - **Inputs mascarados (data e valor):** `Term.inputDate`/`Term.inputMoney`
   usam máscara reativa de `lib/cli/tui/input_masks.dart`. Data: digitar
   `10072026` ⇒ `10/07/2026`; `100726` ⇒ `2026`; `1007` ⇒ `10/07` + ano atual
