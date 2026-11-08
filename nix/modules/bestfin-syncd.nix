@@ -178,14 +178,15 @@ in
       systemd.services.bestfin-syncd = {
         description = "BestFin sync daemon (Nostr, serverless E2E)";
         wantedBy = [ "multi-user.target" ];
-        # sops-install-secrets (sops-nix) recria o secret no boot. O `after` é
-        # incondicional: cobre também o modo manual (`keyFile` apontando para o
-        # `.path` de um `sops.secrets`) e ordering contra unit inexistente é
-        # inofensivo. Só o `requires` é gateado — requerer unit inexistente
-        # faria o start falhar.
+        # O secret do sops-nix pode ser materializado por uma unit
+        # (`sops-install-secrets.service`) **ou no initrd** (é o caso do n100:
+        # `initrd-nixos-activation-start: sops-install-secrets: Imported …`).
+        # Por isso nada de `requires`: exigir uma unit que não existe faz o
+        # start falhar (a unit fica `inactive (dead)` sem log). O `after` segue
+        # inofensivo quando a unit não existe, e `AssertPathExists` (abaixo)
+        # falha explícito se o secret não estiver no lugar.
         after = [ "network-online.target" "sops-install-secrets.service" ];
         wants = [ "network-online.target" ];
-        requires = lib.optional sopsManagedKey "sops-install-secrets.service";
 
         path = [ cfg.package pkgs.xvfb-run ] ++ lib.optional sopsEnabled pkgs.sops;
         environment = {

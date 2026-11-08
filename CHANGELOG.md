@@ -4,6 +4,7 @@
 
 ### Adicionado
 - TUI: campos de data e valor com máscara reativa — data `dd/mm/aaaa` preenchida conforme digita (6 dígitos lidos como `20aa`, 4 completam o ano atual, Enter vazio mantém a data inicial ou hoje, placeholder com a data de hoje) e valor `0,00` preenchido da direita para a esquerda com separador de milhar (`123456` → `1.234,56`), continuando do valor existente ao editar; nos dois, só dígitos, cursor fixo no fim e zero recusado (exceto campo intocado com valor inicial)
+- syncd: removido `Requires=sops-install-secrets.service` (em host que instala os secrets no initrd, como o n100, essa unit não existe e o start falhava silencioso, deixando a unit `inactive (dead)`); `after` segue e `AssertPathExists` falha explícito se faltar o secret
 - TUI/GUI: `--use-syncd` usa a identidade do daemon que roda na mesma máquina (descobre o `--key-file` pela unit `bestfin-syncd.service`, cai no secret sops-nix e ativa em memória, sem IPC); módulo ganhou `sops.shareWithUsers` (secret `0440` no grupo do serviço)
 - TUI: `bestfin tui --key-file <arquivo>` (ou `BESTFIN_SYNC_KEYFILE`) ativa a identidade de sync do key-file (nsec1…/BESTFIN:1/mnemônico/SOPS) sem gravar no secure storage — mesmo caminho do `syncd`
 - TUI: o **menu principal** (primeira tela do `bestfin tui`) e o **Painel** ganharam os atalhos do FAB da GUI — `n` = novo lançamento (formulário completo, com sugestões do histórico) e `b` = lançar em lote, ambos delegando para `TransactionsScreen` para não duplicar formulário nem parser
