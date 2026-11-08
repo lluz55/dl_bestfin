@@ -394,7 +394,10 @@
           fi
           if [ "$NEEDS_BUILD" = "1" ]; then
             echo "⚙️  Código-fonte mudou (ou bundle não existe), recompilando (flutter build linux --release)..." >&2
-            ${flutterBuildEnv}/bin/flutter-build build linux --release
+            # O build (pub get + flutter build) escreve em stdout e sujaria
+            # quem canaliza a saída da CLI (ex.: `bestfin keygen > sync.nsec`
+            # capturava "Resolving dependencies..."). Manda tudo p/ stderr.
+            ${flutterBuildEnv}/bin/flutter-build build linux --release 1>&2
           fi
           BIN="$BUNDLE"
         '';
