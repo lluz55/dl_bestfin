@@ -71,6 +71,21 @@ void main() {
       );
       expect(found, defaultSyncdKeyFile);
     });
+
+    test('lookup reporta arquivo existente porém ilegível', () async {
+      final tmp = Directory.systemTemp.createTempSync('bestfin-unreadable-');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final file = File('${tmp.path}/k.key')..writeAsStringSync('nsec1x');
+
+      final lookup = await lookupSyncdIdentity(
+        run: (args) async => 'ExecStart=/bin/bestfin syncd --key-file ${file.path}',
+        readable: (path) => false,
+      );
+
+      expect(lookup.path, isNull);
+      expect(lookup.unreadablePath, file.path);
+      expect(lookup.unitFound, isTrue);
+    });
   });
 
   group('isReadable', () {

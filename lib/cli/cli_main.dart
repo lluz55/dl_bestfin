@@ -130,13 +130,22 @@ Future<(String?, String?)> _resolveTuiIdentityPath({
     return (explicit.trim(), null);
   }
 
-  final discovered = await discoverSyncdKeyFile();
-  if (discovered != null) {
+  final lookup = await lookupSyncdIdentity();
+  if (lookup.path != null) {
     stderr.writeln('tui: usando a identidade do syncd desta máquina.');
-    return (discovered, null);
+    return (lookup.path, null);
   }
 
   if (useSyncd) {
+    if (lookup.unreadablePath != null) {
+      return (
+        null,
+        'tui: o secret do syncd existe (${lookup.unreadablePath}) mas seu '
+            'usuário não tem permissão de leitura.\n'
+            'Se o grupo bestfin-syncd foi adicionado agora, entre num novo '
+            'login (ou rode `newgrp bestfin-syncd`) para ele valer nesta sessão.',
+      );
+    }
     return (
       null,
       'tui: --use-syncd não encontrou o key-file do syncd nesta máquina.\n'

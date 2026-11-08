@@ -430,11 +430,16 @@ class NostrSyncService implements SyncTransport {
           event,
           timeout: const Duration(seconds: 8),
         );
-        if (ok.isEventAccepted ?? true) {
+        final reason = ok.message ?? '';
+        if ((ok.isEventAccepted ?? true) || _isBenignRejection(reason)) {
+          // `duplicate`/`replaced` = o relay já tem o evento (ou versão mais
+          // nova): o conteúdo está publicado, não é falha.
           await _db.nostrEventLogDao.markPublished(event.id!);
         } else {
           debugPrint(
-            '[Sync] Relay rejeitou ${record.entityType}/${record.entityId}',
+            '[Sync] Relay não confirmou ${record.entityType}/'
+            '${record.entityId} (evento ${event.id}): '
+            '${reason.isEmpty ? 'sem motivo informado' : reason}',
           );
         }
       } on StateError catch (e) {
@@ -1302,4 +1307,16 @@ class NostrSyncService implements SyncTransport {
     await _liveEventController.close();
     await _appUpdateController.close();
   }
+}
+
+/// Motivos de `OK false` que significam “já está lá”: o relay já tem o evento
+/// (ou uma versão mais nova dele). Reenviar não adianta; tratar como
+/// publicado evita log alarmante e loop de republicação.
+bool _isBenignRejection(String message) {
+  final reason = message.toLowerCase();
+  if (reason.isEmpty) return false;
+  return reason.contains('duplicate') ||
+      reason.contains('replaced') ||
+      reason.contains('have newer') ||
+      reason.contains('already have');
 }
