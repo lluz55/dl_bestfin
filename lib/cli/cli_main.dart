@@ -102,7 +102,11 @@ Future<int> runCli(List<String> args) async {
     case 'sync':
       return _runSyncOnce(dbOverride: dbOverride, extra: phraseParts);
     case 'syncd':
-      return _runSyncDaemon(dbOverride: dbOverride, extra: phraseParts);
+      return _runSyncDaemon(
+        dbOverride: dbOverride,
+        keyFile: keyFileOverride,
+        extra: phraseParts,
+      );
     case 'keygen':
       if (phraseParts.isNotEmpty) {
         stderr.writeln('keygen: este comando não aceita argumentos.');
@@ -368,16 +372,19 @@ Future<int> _runSyncOnce({
 /// 0 ok, 1 erro, 2 uso.
 Future<int> _runSyncDaemon({
   String? dbOverride,
+  String? keyFile,
   List<String> extra = const [],
 }) async {
-  String? keyFile;
+  // `--key-file` já foi consumido pelo parser global (que também atende a
+  // TUI); ainda aceitamos a forma posicional em [extra] para chamadas
+  // antigas/compatibilidade.
   final unknown = <String>[];
   for (var i = 0; i < extra.length; i++) {
     if (extra[i] == '--key-file' && i + 1 < extra.length) {
-      keyFile = extra[i + 1];
+      keyFile ??= extra[i + 1];
       i++;
     } else if (extra[i].startsWith('--key-file=')) {
-      keyFile = extra[i].substring('--key-file='.length);
+      keyFile ??= extra[i].substring('--key-file='.length);
     } else {
       unknown.add(extra[i]);
     }

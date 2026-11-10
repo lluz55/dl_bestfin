@@ -9,6 +9,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  _regressaoSyncdKeyFile();
   test('resolveBestfinDbPath com override', () {
     expect(
       resolveBestfinDbPath(override: '/tmp/foo.sqlite'),
@@ -103,5 +104,24 @@ void main() {
       '/tmp/bestfin-inexistente-${DateTime.now().microsecondsSinceEpoch}.sqlite',
     ]);
     expect(code, 1);
+  });
+}
+
+void _regressaoSyncdKeyFile() {
+  test('syncd recebe --key-file do parser global (exit 1 ≠ exit 2)', () async {
+    final tmp = Directory.systemTemp.createTempSync('bestfin-syncd-args-');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final dbPath = '${tmp.path}/bestfin.sqlite';
+
+    // Sem identidade: exit 2 (uso inválido).
+    expect(await runCli(['syncd', '--db', dbPath]), 2);
+
+    // Com `--key-file` inexistente: o caminho CHEGOU ao daemon → exit 1
+    // (arquivo ilegível), e não 2 (sem identidade). Regressão: o parser global
+    // consumia a flag e o syncd never a via, entrando em restart loop.
+    expect(
+      await runCli(['syncd', '--db', dbPath, '--key-file', '/nao/existe.key']),
+      1,
+    );
   });
 }
