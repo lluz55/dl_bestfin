@@ -100,9 +100,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final result = await context.push<bool>('/security/pin-setup');
       if (result != true || !mounted) return;
       await OnboardingActions.setBiometrics(ref, true);
+      // Biometria já traz o PIN como fallback: o bloqueio só-PIN some.
+      await OnboardingActions.setPinLock(ref, false);
     } else {
       await SecurityActions.clearPin();
       await OnboardingActions.setBiometrics(ref, false);
+      // Sem PIN salvo o bloqueio só-PIN trancaria o app sem saída.
+      await OnboardingActions.setPinLock(ref, false);
+    }
+  }
+
+  /// Bloqueio só com PIN de 4 dígitos, para quando não há biometria (desktop
+  /// Linux, aparelho sem sensor) ou o usuário prefere não usá-la.
+  Future<void> _togglePinLock(bool enabled) async {
+    if (enabled) {
+      final result = await context.push<bool>('/security/pin-setup');
+      if (result != true || !mounted) return;
+      await OnboardingActions.setPinLock(ref, true);
+    } else {
+      await SecurityActions.clearPin();
+      await OnboardingActions.setPinLock(ref, false);
     }
   }
 
@@ -259,6 +276,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     initialOnboardingStep = 0;
     initialOnboardingAccountDraft = null;
     initialBiometricsEnabled = false;
+    initialPinLockEnabled = false;
     initialValuesHidden = false;
     initialAlwaysHideValues = false;
     initialIsLocked = false;
@@ -269,6 +287,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     // Reset provider states
     ref.read(onboardingCompletedProvider.notifier).set(false);
     ref.read(biometricsEnabledProvider.notifier).set(false);
+    ref.read(pinLockEnabledProvider.notifier).set(false);
     ref.read(tutorialSeenProvider.notifier).set(false);
     ref.read(isLockedProvider.notifier).unlock();
 
@@ -327,6 +346,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final tt = context.textTheme;
     final themeState = ref.watch(themeProvider);
     final biometricsEnabled = ref.watch(biometricsEnabledProvider);
+    final pinLockEnabled = ref.watch(pinLockEnabledProvider);
 
     return Scaffold(
       backgroundColor: cs.surface,
@@ -354,6 +374,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             tt,
             themeState,
             biometricsEnabled,
+            pinLockEnabled,
             splitView: splitView,
           );
 
@@ -398,7 +419,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ColorScheme cs,
     TextTheme tt,
     ThemeState themeState,
-    bool biometricsEnabled, {
+    bool biometricsEnabled,
+    bool pinLockEnabled, {
     required bool splitView,
   }) {
     return [
@@ -452,10 +474,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ],
       ),
-      if (_biometricsAvailable)
-        _SettingsSection(
-          title: 'Segurança',
-          tiles: [
+      _SettingsSection(
+        title: 'Segurança',
+        tiles: [
+          if (_biometricsAvailable)
             _SettingsTile(
               icon: Icons.fingerprint_rounded,
               title: 'Biometria',
@@ -469,17 +491,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onChanged: _toggleBiometrics,
               ),
             ),
-            if (biometricsEnabled)
-              _SettingsTile(
-                icon: Icons.pin_outlined,
-                title: 'Alterar PIN',
-                subtitle: 'Mudar o PIN de desbloqueio',
-                cs: cs,
-                tt: tt,
-                onTap: _changePin,
+          // Com biometria ativa o PIN já é o fallback dela; o bloqueio só-PIN
+          // é a opção para quem não tem (ou não quer) biometria.
+          if (!biometricsEnabled)
+            _SettingsTile(
+              icon: Icons.lock_outline_rounded,
+              title: 'Bloqueio por PIN',
+              subtitle: pinLockEnabled
+                  ? 'Ativado'
+                  : 'Exigir PIN de 4 dígitos ao abrir o app',
+              cs: cs,
+              tt: tt,
+              trailing: Switch(
+                value: pinLockEnabled,
+                onChanged: _togglePinLock,
               ),
-          ],
-        ),
+            ),
+          if (biometricsEnabled || pinLockEnabled)
+            _SettingsTile(
+              icon: Icons.pin_outlined,
+              title: 'Alterar PIN',
+              subtitle: 'Mudar o PIN de desbloqueio',
+              cs: cs,
+              tt: tt,
+              onTap: _changePin,
+            ),
+        ],
+      ),
       _SettingsSection(
         title: 'Transações',
         tiles: [

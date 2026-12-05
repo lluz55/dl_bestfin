@@ -46,6 +46,10 @@ class _SecurityStepState extends ConsumerState<SecurityStep> {
   Future<void> _setupPin() async {
     final result = await context.push<bool>('/security/pin-setup');
     if (result != true || !mounted) return;
+    // Sem biometria o PIN é o próprio bloqueio do app — sem ligar o
+    // bloqueio por PIN ele ficaria configurado, mas nunca seria pedido.
+    await OnboardingActions.setPinLock(ref, true);
+    if (!mounted) return;
     widget.onFinish();
   }
 

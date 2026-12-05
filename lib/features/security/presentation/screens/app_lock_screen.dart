@@ -5,6 +5,7 @@ import 'package:bestfin/core/widgets/app_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
+import 'package:bestfin/features/onboarding/presentation/providers/onboarding_provider.dart';
 import 'package:bestfin/features/security/presentation/providers/security_provider.dart';
 import 'package:bestfin/features/security/presentation/widgets/pin_input_widget.dart';
 
@@ -28,6 +29,13 @@ class _AppLockScreenState extends ConsumerState<AppLockScreen> {
   void initState() {
     super.initState();
     _checkLockout();
+    // Bloqueio só com PIN (desktop Linux, aparelho sem sensor): vai direto ao
+    // teclado numérico, sem tocar em `local_auth` — que não existe nessas
+    // plataformas. Com biometria, o PIN continua como fallback.
+    if (!ref.read(biometricsEnabledProvider)) {
+      _showPin = true;
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future.delayed(const Duration(milliseconds: 300), _authenticate);
     });

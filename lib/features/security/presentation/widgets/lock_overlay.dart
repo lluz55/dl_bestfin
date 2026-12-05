@@ -12,8 +12,8 @@ class LockOverlay extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isLocked = ref.watch(isLockedProvider);
-    final biometricsEnabled = ref.watch(biometricsEnabledProvider);
-    final showLock = isLocked && biometricsEnabled;
+    final appLockEnabled = ref.watch(appLockEnabledProvider);
+    final showLock = isLocked && appLockEnabled;
 
     // A subárvore do app (que contém todos os Navigators) precisa permanecer
     // montada durante o lock. Trocá-la pela tela de bloqueio descarta os

@@ -131,6 +131,7 @@ void main(List<String> args) async {
     onboardingStep,
     accountDraft,
     biometrics,
+    pinLock,
     tutorialSeen,
   ) = await (
     SharedPreferences.getInstance(),
@@ -138,14 +139,16 @@ void main(List<String> args) async {
     OnboardingActions.readStep(),
     OnboardingActions.readAccountDraft(),
     OnboardingActions.readBiometrics(),
+    OnboardingActions.readPinLock(),
     TutorialActions.readSeen(),
   ).wait;
   initialOnboardingCompleted = onboardingCompleted;
   initialOnboardingStep = onboardingStep;
   initialOnboardingAccountDraft = accountDraft;
   initialBiometricsEnabled = biometrics;
+  initialPinLockEnabled = pinLock;
   initialTutorialSeen = tutorialSeen;
-  initialIsLocked = initialBiometricsEnabled;
+  initialIsLocked = initialBiometricsEnabled || initialPinLockEnabled;
   initialAlwaysHideValues = prefs.getBool(kAlwaysHideValuesKey) ?? false;
   if (initialAlwaysHideValues) {
     initialValuesHidden = true;
@@ -245,7 +248,7 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
 
     // Com o app bloqueado a árvore de navegação continua montada atrás da
     // tela de bloqueio — Esc não pode navegar às escondidas.
-    if (ref.read(isLockedProvider) && ref.read(biometricsEnabledProvider)) {
+    if (ref.read(isLockedProvider) && ref.read(appLockEnabledProvider)) {
       return true;
     }
 
@@ -293,8 +296,8 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
       // below cover freshness the rest of the time.
       ref.read(syncStateProvider.notifier).onAppPaused();
     } else if (state == AppLifecycleState.resumed) {
-      final biometricsEnabled = ref.read(biometricsEnabledProvider);
-      if (biometricsEnabled && _backgroundedAt != null) {
+      final appLockEnabled = ref.read(appLockEnabledProvider);
+      if (appLockEnabled && _backgroundedAt != null) {
         final elapsed = DateTime.now().difference(_backgroundedAt!);
         if (elapsed.inSeconds > 60) {
           ref.read(isLockedProvider.notifier).lock();

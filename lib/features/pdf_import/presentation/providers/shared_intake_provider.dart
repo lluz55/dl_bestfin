@@ -95,7 +95,7 @@ class SharedIntakeNotifier extends Notifier<List<SharedFile>> {
     ref.listen<bool>(isLockedProvider, (_, _) {
       unawaited(_process());
     });
-    ref.listen<bool>(biometricsEnabledProvider, (_, _) {
+    ref.listen<bool>(appLockEnabledProvider, (_, _) {
       unawaited(_process());
     });
     ref.listen<bool>(onboardingCompletedProvider, (_, _) {
@@ -140,7 +140,7 @@ class SharedIntakeNotifier extends Notifier<List<SharedFile>> {
   }
 
   bool get _locked =>
-      ref.read(isLockedProvider) && ref.read(biometricsEnabledProvider);
+      ref.read(isLockedProvider) && ref.read(appLockEnabledProvider);
 
   Future<void> _process() async {
     if (_processing) {

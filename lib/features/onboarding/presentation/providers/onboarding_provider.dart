@@ -9,12 +9,16 @@ import 'package:bestfin/core/database/database_provider.dart';
 
 const kOnboardingKey = 'onboarding_completed';
 const kBiometricsKey = 'biometrics_enabled';
+// Bloqueio do app só com PIN (sem biometria) — desktop Linux e aparelhos sem
+// sensor, onde `local_auth` não está disponível.
+const kPinLockKey = 'pin_lock_enabled';
 const kOnboardingStepKey = 'onboarding_step';
 const kOnboardingAccountDraftKey = 'onboarding_account_draft';
 
 // Set before runApp() via OnboardingActions.readCompleted()
 bool initialOnboardingCompleted = false;
 bool initialBiometricsEnabled = false;
+bool initialPinLockEnabled = false;
 // Último step do wizard alcançado — permite retomar de onde parou se o
 // processo for morto pelo SO antes de completar o setup inicial.
 int initialOnboardingStep = 0;
@@ -100,6 +104,26 @@ final biometricsEnabledProvider =
       BiometricsEnabledNotifier.new,
     );
 
+class PinLockEnabledNotifier extends Notifier<bool> {
+  @override
+  bool build() => initialPinLockEnabled;
+
+  void set(bool value) => state = value;
+}
+
+/// Bloqueio do app só com PIN de 4 dígitos, sem biometria.
+final pinLockEnabledProvider = NotifierProvider<PinLockEnabledNotifier, bool>(
+  PinLockEnabledNotifier.new,
+);
+
+/// O app exige desbloqueio (biometria com PIN de fallback, ou só PIN).
+/// É o que decide se o `LockOverlay` aparece e se o app trava após 1 minuto
+/// em segundo plano (AGENTS.md §2.2).
+final appLockEnabledProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(biometricsEnabledProvider) || ref.watch(pinLockEnabledProvider),
+);
+
 class OnboardingActions {
   static Future<void> complete(WidgetRef ref) async {
     final prefs = await SharedPreferences.getInstance();
@@ -137,6 +161,23 @@ class OnboardingActions {
     ref.read(biometricsEnabledProvider.notifier).set(enabled);
   }
 
+  static Future<void> setPinLock(WidgetRef ref, bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(kPinLockKey, enabled);
+
+    final database = ref.read(databaseProvider);
+    await database
+        .into(database.appSettings)
+        .insertOnConflictUpdate(
+          AppSettingsCompanion(
+            key: const Value(kPinLockKey),
+            value: Value(enabled.toString()),
+          ),
+        );
+
+    ref.read(pinLockEnabledProvider.notifier).set(enabled);
+  }
+
   static Future<bool> readCompleted() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(kOnboardingKey) ?? false;
@@ -145,6 +186,11 @@ class OnboardingActions {
   static Future<bool> readBiometrics() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(kBiometricsKey) ?? false;
+  }
+
+  static Future<bool> readPinLock() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(kPinLockKey) ?? false;
   }
 
   static Future<void> saveStep(int step) async {
