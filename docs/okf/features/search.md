@@ -3,7 +3,7 @@ type: Feature
 title: Busca
 description: Busca textual na lista de transações, filtros lembrados e salvos, e busca global do app (Ctrl+K).
 tags: [busca, filtros, transações, navegação, atalho]
-timestamp: 2026-11-29T00:00:00Z
+timestamp: 2026-12-05T00:00:00Z
 ---
 
 ## Responsabilidade
@@ -58,7 +58,8 @@ detalhe, categoria filtra a lista de transações.
 **Ctrl+K / ⌘K** (só desktop): `GlobalSearchShortcut` registra um handler no
 `HardwareKeyboard`, então funciona sem foco e com rotas empilhadas. Envolve o
 `ResponsiveNavigation` em `core/shell/app_shell.dart`. No mobile a entrada é
-Mais › Automação › Buscar.
+Mais › Automação › Buscar, botão "Buscar" no cabeçalho do Início e item
+"Buscar" na barra lateral (expandida e recolhida).
 
 ## Dependências
 

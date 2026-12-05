@@ -3,9 +3,9 @@ type: Task
 title: "Inteligência on-device sem LLM: categoria, favorecidos, recorrências, anomalias e insights"
 description: "Sugestões e análises determinísticas, em Dart puro, sem modelo generativo: classificador de categoria por palavras, unificação de favorecidos, descoberta de recorrências e duplicatas, gasto fora do padrão, insights por template; mais um experimento com extrator de entidades (GLiNER) para comprovantes."
 tags: [feature, ia, on-device, categorizacao, recorrencia, insights, sem-llm]
-timestamp: 2026-11-10T19:00:00Z
+timestamp: 2026-12-05T00:00:00Z
 status: in_progress
-progress: 28/34
+progress: 30/34
 ---
 
 ## 1. Objetivo
@@ -402,8 +402,8 @@ da fase passando.
 - [ ] Decisão registrada conforme o critério do §5.F.
 
 ### Encerramento
-- [ ] `docs/okf/features/llm.md` corrigido: hoje descreve `lib/features/llm/` como implementado, mas a pasta foi removida em `c3796c3`.
-- [ ] Conceito OKF novo ou atualizado descrevendo os serviços desta tarefa, seus limiares e as metas medidas; entrada em `docs/okf/log.md`.
+- [x] `docs/okf/features/llm.md` corrigido: o LLM saiu do app em `c3796c3`; o conceito agora descreve só a ponte opcional da CLI/TUI e o System One.
+- [x] Conceito `on-device-intelligence.md` com serviços, limiares e metas medidas; entrada em `docs/okf/log.md`.
 - [x] `CHANGELOG.md` (`## Unreleased`) e linha em `docs/tasks/index.md`.
 
 ## 13. Critérios de aceitação

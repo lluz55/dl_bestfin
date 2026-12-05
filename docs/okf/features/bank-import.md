@@ -3,7 +3,7 @@ type: Feature
 title: Importação OFX/CSV
 description: Importação de extratos bancários e de cartão em OFX e CSV, com mapeamento de colunas, deduplicação e revisão antes de gravar.
 tags: [importação, ofx, csv, extrato, deduplicação]
-timestamp: 2026-11-29T00:00:00Z
+timestamp: 2026-12-05T00:00:00Z
 ---
 
 ## Responsabilidade
@@ -26,7 +26,7 @@ com a [Importação PDF](pdf-import.md) de comprovantes.
 
 | Arquivo | Papel |
 |---|---|
-| `domain/parsers/statement_text.dart` | `decodeStatementBytes` (UTF-8 estrito → Latin-1, limite de 5 MB, rejeita binário), `parseStatementAmount`, `buildStatementDate` |
+| `domain/parsers/statement_text.dart` | `decodeStatementBytes` (UTF-8 estrito → Windows-1252 via `decodeWindows1252`, limite de 5 MB, rejeita binário), `parseStatementAmount`, `buildStatementDate` |
 | `domain/parsers/ofx_parser.dart` | OFX 1.x (SGML) e 2.x (XML): `STMTTRN` com `DTPOSTED`, `TRNAMT`, `FITID`, `NAME`/`MEMO`; `CCSTMTRS` marca cartão; `TRNTYPE` só decide o sinal quando o valor vem sem sinal |
 | `domain/parsers/csv_statement_parser.dart` | leitura com aspas, separador `;` `,` tab `|`, `CsvColumnMapping` (data, descrição, valor ou débito/crédito, formato de data, separador decimal, inversão de sinal) |
 | `domain/models/bank_statement.dart` | limites e `BankStatementCollector` (validações comuns) |
@@ -68,11 +68,21 @@ extrato inteiro igual. O usuário pode trocar a categoria por linha.
 (`ofx`/`csv`). Conta gera entries (partida dobrada do repositório); cartão
 grava `rawAmount`, sem entries, como o formulário.
 
-## Não implementado
+## Entradas e edição
 
-- "Compartilhar para o BestFin" para `.ofx`/`.csv`.
-- CLI/TUI.
-- Edição de descrição/data/valor por linha na revisão.
+- **Compartilhar para o BestFin (Android):** o `intent-filter` aceita os tipos
+  de OFX/CSV e `application/octet-stream`; a `MainActivity` normaliza em
+  `application/x-ofx`/`text/csv` (genéricos só pela extensão do nome).
+  `SharedIntakeRoute` manda um extrato sozinho para `/bank-import` (o
+  temporário é apagado após a leitura); em lote misto, comprovantes têm
+  prioridade e os extratos são descartados.
+- **Atalho** "Tem o extrato em OFX ou CSV?" na tela Importar PDF.
+- **TUI:** "Importar extrato" (`lib/cli/tui/screens/bank_import_screen.dart`)
+  — mapeamento CSV automático (com opção de inverter sinal), deduplicação,
+  categoria por regra e gravação pelo mesmo `CommitBankImport`.
+- **Edição por linha** na revisão (`EditStatementEntrySheet`): descrição, data
+  e valor, validados por `validateEditedStatementEntry`. O `externalId` é o
+  da linha original, então a reimportação continua reconhecida.
 
 ## Dependências
 

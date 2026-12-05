@@ -3,7 +3,7 @@ type: Feature
 title: Regras de Categorização
 description: Regras do usuário (texto ou regex sobre descrição/favorecido) com precedência sobre a predição estatística de categoria.
 tags: [categorização, regras, regex, sync, importação]
-timestamp: 2026-11-29T00:00:00Z
+timestamp: 2026-12-05T00:00:00Z
 ---
 
 ## Responsabilidade
@@ -49,8 +49,11 @@ regra cuja categoria ainda não existe no aparelho.
 | Preditor | `predictCategoryWithSource(rules:, entityName:)` → `PredictionSource.rule`, antes dos sinais da task 83 |
 | Lançamento rápido | `quick_transaction_sheet.dart` passa `activeCategorizationRulesProvider` |
 | Formulário | `transaction_form_screen.dart` preenche a categoria de um lançamento novo ainda sem categoria |
-| Importação PDF/OCR | `PdfImportNotifier.commitImport` aplica a categoria ao gravar |
+| Importação PDF/OCR | `PdfImportNotifier` calcula a categoria ao abrir a revisão (mostrada como "<categoria> · regra", recalculada ao editar descrição/tipo) e grava a mesma |
 | Importação OFX/CSV | `BankImportNotifier._suggestCategories` — regra, depois preditor |
+| CLI `bestfin add` | `_applySuggestions` — regra (confiança alta), depois o preditor |
+| TUI | importação de PDF sem categoria fixa e "Importar extrato" aplicam as regras |
+| Backup JSON | chave `categorization_rules` exportada e restaurada (opcional em backups antigos) |
 
 ## UI
 
@@ -62,6 +65,11 @@ confirmação. Acessos: Mais › Automação, ícone na AppBar de Categorias e
 
 Aplicar às existentes troca só `categoryId` (`setCategoryForTransactions`),
 ignora transferências e transações divididas, e enfileira o sync.
+
+Na TUI, "Regras de categorização" (`lib/cli/tui/screens/categorization_rules_screen.dart`)
+cobre criar, editar, ativar, subir/descer, testar/aplicar e excluir.
+`transactionsMatchingRule` mora no domínio (`apply_categorization_rules.dart`)
+para ser usada pela GUI e pela TUI.
 
 ## Dependências
 

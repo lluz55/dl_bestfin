@@ -3,7 +3,7 @@ type: Feature
 title: Inteligência On-device sem LLM
 description: Categoria por palavras, favorecidos parecidos, recorrências, duplicatas, anomalias e insights por template, tudo em Dart puro e sem modelo de linguagem.
 tags: [ia, on-device, categorizacao, recorrencia, anomalias, insights]
-timestamp: 2026-11-11T00:00:00Z
+timestamp: 2026-12-05T00:00:00Z
 ---
 
 ## Responsabilidade
@@ -28,6 +28,20 @@ sem LLM e sem rede (task 83). O LLM de [[llm]] continua opcional e independente.
 
 `bestfin debug category-backtest [--db caminho]` mede o acerto do sinal de
 palavras no banco real, imprimindo só agregados. Meta: ≥80%.
+
+## Limiares e metas medidas
+
+| Item | Valor |
+|---|---|
+| Categoria por palavras | sugere só com confiança ≥ 0,60 e o token visto em ≥ 3 transações; abaixo disso, silêncio |
+| Favorecidos parecidos | ≥ 0,85 "provavelmente o mesmo" (pré-seleciona); 0,70–0,85 "parecido" |
+| Recorrências | sugestão só com confiança ≥ 0,70; dispensa persistida |
+| Duplicatas | mesmo valor e tipo, data próxima e mesma entidade ou descrição ≥ 0,70 |
+| Desempenho (20 mil tx sintéticas) | treino 143 ms, previsão 0,04 ms; `discoverRecurring` ~125–145 ms; `detectSpendingAnomalies` ~82–92 ms (meta ≤ 200 ms) |
+| Isolate | modelo de palavras montado em `compute` acima de 5 mil transações |
+| Acerto no banco real | meta ≥ 80% (`category-backtest`); **pendente de medição no banco do dono** |
+
+Regras do usuário ([[categorization-rules]]) vencem todos estes sinais.
 
 ## Providers
 

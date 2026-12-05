@@ -1,6 +1,8 @@
 # BestFin OKF — Update Log
 
 ## 2026-12-05
+* **Update** (task 83): `features/llm.md` reescrito — o LLM saiu do app em `c3796c3`; restam a ponte opcional da CLI/TUI (`llama-server` :8087) e o System One. `features/on-device-intelligence.md` — limiares e tempos medidos.
+* **Update** (tasks 85–87): regras de categorização no backup JSON, na revisão de PDF/OCR e na TUI; extrato OFX/CSV por compartilhamento no Android, edição por linha na revisão e tela na TUI; busca visível no Início e na barra lateral.
 * **Update** (task 88): `features/security.md` — bloqueio só com PIN e `appLockEnabledProvider`; `features/sync.md` — troca de identidade com confirmação e mergers por entidade (`kSyncMergeOrder`); `architecture/drift-patterns.md` — schema v27 e procedimento de teste de migração (`MigrationTestDb`); `features/installments.md` — LWW por `updatedAt`; `features/tui.md` — banco do `syncd`; `development/environment.md` — CI.
 
 ## 2026-11-29

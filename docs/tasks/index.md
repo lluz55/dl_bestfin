@@ -82,7 +82,7 @@ timestamp: 2026-12-05T00:00:00Z
 | 80 | [Pareamento por QR entre Linux e Android](80-sync-qr-pairing-compat.md) | ✅ | 7/7 |
 | 81 | [Correções da revisão de código (nov/2026) — lote 1](81-correcoes-revisao-nov-2026.md) | ✅ | 11/11 |
 | 82 | [OCR de comprovantes: imagens e PDFs escaneados](82-ocr-comprovantes-imagem-pdf.md) | 🔄 | 27/39 |
-| 83 | [Inteligência on-device sem LLM](83-inteligencia-on-device-sem-llm.md) | 🔄 | 28/34 |
+| 83 | [Inteligência on-device sem LLM](83-inteligencia-on-device-sem-llm.md) | 🔄 | 30/34 |
 | 84 | [Lote de performance, UX e design (nov/2026)](84-lote-perf-ux-design-nov-2026.md) | 🔄 | 21/22 |
 | 85 | [Busca de transações (texto), filtros salvos e busca global](85-busca-transacoes-e-global.md) | 🔄 | 15/16 |
 | 86 | [Regras de categorização do usuário](86-regras-categorizacao-usuario.md) | 🔄 | 19/20 |
