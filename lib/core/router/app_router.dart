@@ -83,8 +83,14 @@ Page<dynamic> _page(BuildContext context, Widget child) {
 /// redireciona para [fallback] — normalmente a lista correspondente — em vez
 /// de quebrar com erro de cast no `pageBuilder`.
 GoRouterRedirect _requireExtra<T>(String fallback) {
-  return (context, state) => state.extra is T ? null : fallback;
+  return (context, state) => extraRedirect<T>(state.extra, fallback);
 }
+
+/// Decisão de [_requireExtra]: `null` (segue para a rota) quando [extra] é um
+/// [T]; senão, a rota de [fallback].
+@visibleForTesting
+String? extraRedirect<T>(Object? extra, String fallback) =>
+    extra is T ? null : fallback;
 
 class _RouterNotifier extends ChangeNotifier {
   bool _onboardingCompleted;

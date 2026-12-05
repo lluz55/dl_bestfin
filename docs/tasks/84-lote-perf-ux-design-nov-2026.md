@@ -4,9 +4,9 @@ id: 84
 title: "Lote de performance, UX e design (nov/2026)"
 description: "Rebuilds mais baratos (tile, tema, banners, dashboard lazy), fontes empacotadas, startup mais curto, exclusão com Desfazer, troca de período sem spinner, rotas robustas sem `extra`, skeletons, um único selo no tile e acessibilidade."
 tags: [performance, ux, design, acessibilidade, dashboard, transacoes, tema]
-timestamp: 2026-11-29T18:00:00Z
+timestamp: 2026-12-05T00:00:00Z
 status: in_progress
-progress: 20/22
+progress: 21/22
 ---
 
 ## Descrição
@@ -89,10 +89,13 @@ Testes ficaram deliberadamente para depois de todas as implementações — ver
 - [x] `nix develop -c flutter analyze` sem erros e sem avisos novos nos
   arquivos tocados.
 - [x] OKF `docs/okf/features/transactions.md` atualizado.
-- [ ] Testes (unitários/widget) dos itens novos: provider de exclusão
-  pendente (agendar/desfazer/efetivar/flush), `describeErrorForUser`,
-  resumos de `chart_semantics.dart`, prioridade do selo do tile, redirects de
-  rota sem `extra`, cache do `AppTheme`.
+- [x] Testes (unitários/widget) dos itens novos: provider de exclusão
+  pendente (`pending_deletion_provider_test`), `describeErrorForUser`
+  (`search_text_test`), resumos de `chart_semantics.dart`
+  (`chart_semantics_test`), prioridade do selo do tile
+  (`transaction_tile_badge_test`), redirects de rota sem `extra`
+  (`extra_redirect_test`, via `extraRedirect`), cache do `AppTheme`
+  (`app_theme_cache_test`).
 - [ ] Verificação manual em aparelho (Android e Linux): fontes empacotadas
   renderizando sem rede, notificação abrindo o app frio, "Desfazer" com o app
   indo para segundo plano, rolagem do dashboard compacto, leitor de tela.
