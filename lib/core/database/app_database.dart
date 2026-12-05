@@ -375,8 +375,12 @@ class AppDatabase extends _$AppDatabase {
           // sync, que antes comparava com createdAt. O SQLite não aceita
           // ADD COLUMN com default não-constante (o currentDateAndTime da
           // coluna), então a tabela é recriada e os planos existentes herdam
-          // o createdAt como última edição.
+          // o createdAt como última edição. `TableMigration` é a API do drift
+          // para recriar tabela (marcada @experimental desde que existe); a
+          // alternativa — ADD COLUMN com default constante — deixaria bancos
+          // migrados com um default diferente do schema novo.
           await m.alterTable(
+            // ignore: experimental_member_use
             TableMigration(
               installmentPlans,
               newColumns: [installmentPlans.updatedAt],
