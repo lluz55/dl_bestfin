@@ -50,6 +50,16 @@ nix develop -c flutter build apk --debug
 
 `flake.nix` na raiz — define os ambientes de desenvolvimento e os pacotes disponíveis.
 
+## CI
+
+`.github/workflows/ci.yml` roda em todo `pull_request` e em push para
+`master`: `flutter pub get`, `flutter pub run build_runner build` (os
+`*.g.dart` não são versionados), `flutter analyze` e `flutter test`, tudo via
+`nix develop .#ci -c`, com a mesma chave de cache do `/nix/store` do
+`release.yml`. Por enquanto o analyze só reprova com **erros**
+(`--no-fatal-infos --no-fatal-warnings`) porque o código ainda tem warnings e
+infos herdados.
+
 # Citations
 
 [1] [AGENTS.md — Seção 1: Ambiente](../../AGENTS.md)

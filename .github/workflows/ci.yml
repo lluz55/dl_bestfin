@@ -1,0 +1,61 @@
+name: CI
+
+# Análise estática e testes em todo PR e em push para master. Usa o mesmo
+# devShell enxuto do fallback de release (`nix develop .#ci`) e a mesma chave
+# de cache do /nix/store do release.yml, para os dois workflows reaproveitarem
+# o fechamento já salvo.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - uses: DeterminateSystems/nix-installer-action@main
+
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-ci-${{ runner.os }}-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: nix-ci-${{ runner.os }}-
+          gc-max-store-size-linux: 5G
+
+      - name: flutter pub get
+        run: nix develop .#ci -c flutter pub get
+
+      # Os arquivos gerados (*.g.dart) não são versionados.
+      # `dart run build_runner` falha na resolução do Flutter SDK; o
+      # `flutter pub run` resolve pelo SDK do devShell.
+      - name: build_runner
+        run: nix develop .#ci -c flutter pub run build_runner build --delete-conflicting-outputs
+
+      # Só erros reprovam por enquanto: o código ainda tem warnings/infos
+      # herdados (baseline da tarefa 88). Quando zerarem, remover as flags
+      # --no-fatal-* para travar regressões.
+      - name: flutter analyze
+        run: nix develop .#ci -c flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: flutter test
+        run: nix develop .#ci -c flutter test
