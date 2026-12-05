@@ -55,7 +55,7 @@ apontadas na revisão. Cada subitem é um commit separado na branch
 - [x] 4c. Teste de migração v26 → v27.
 - [x] 4c. Merge de sync usa `updated_at` (LWW) com fallback para payload antigo.
 - [x] 4d. `.github/workflows/ci.yml` com analyze + test via `nix develop .#ci -c`.
-- [ ] 4e. Caminho do banco do `syncd` investigado e corrigido/documentado.
+- [x] 4e. Caminho do banco do `syncd` investigado e corrigido/documentado.
 - [ ] 4f. Proposta de banco cifrado no desktop escrita (abaixo).
 - [ ] 5a. `scripts/` sem `avoid_print`/`unintended_html_in_doc_comment`/`use_null_aware_elements`.
 - [x] 5b. Helper de teste de migração reutilizável.

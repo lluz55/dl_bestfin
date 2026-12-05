@@ -104,6 +104,14 @@ o `main()` despacha subcomandos para `runCli` **antes** de
   `sops.shareWithUsers` (secret `0440` + grupo do serviço); o host adiciona o
   usuário ao grupo. Sem `--use-syncd`, a descoberta ainda é tentada
   automaticamente.
+- **Banco do syncd (`databasePath`):** é um banco **próprio** do daemon
+  (default `/var/lib/bestfin-syncd/bestfin.sqlite`), não o do app gráfico —
+  o daemon roda como outro usuário e dois processos escrevendo o mesmo SQLite
+  (WAL) não é suportado; GUI e syncd convergem pelos relays. O módulo
+  rejeita no eval caminho relativo ou em `/home`/`/root` (a unit tem
+  `ProtectHome = true`) e, fora de `/var/lib/bestfin-syncd`, cria o
+  diretório via tmpfiles com dono do serviço — antes o `ReadWritePaths` para
+  um diretório inexistente derrubava a unit com 226/NAMESPACE sem log.
 - **Identidade sem keyring:** `bestfin tui --key-file <arquivo>` (ou
   `BESTFIN_SYNC_KEYFILE`) ativa a identidade de sync a partir do mesmo
   key-file do `syncd` (`nsec1…`, `BESTFIN:1:<hex>`, mnemônico ou blob SOPS)

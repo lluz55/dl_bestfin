@@ -39,6 +39,14 @@ let
         `keyFile` (o default `sopsSecret` só vira caminho quando o sops-nix está
         importado no host).'';
 
+  # Diretório do banco. O StateDirectory só cria /var/lib/bestfin-syncd; um
+  # `databasePath` fora dele precisa do diretório criado (tmpfiles) antes do
+  # start — senão o `ReadWritePaths` aponta para um caminho inexistente e o
+  # systemd aborta a unit com 226/NAMESPACE, sem log do daemon.
+  stateDir = "/var/lib/bestfin-syncd";
+  databaseDir = builtins.dirOf cfg.databasePath;
+  customDatabaseDir = databaseDir != stateDir;
+
   command = lib.escapeShellArgs (
     [ "${cfg.package}/bin/bestfin" "syncd" "--db" cfg.databasePath "--key-file" keyFilePath ]
     ++ cfg.extraArgs
@@ -107,7 +115,18 @@ in
     databasePath = lib.mkOption {
       type = lib.types.str;
       default = "/var/lib/bestfin-syncd/bestfin.sqlite";
-      description = "SQLite database used by the daemon.";
+      description = ''
+        SQLite database used by the daemon. Must be an absolute path outside
+        `/home` and `/root` (the unit runs with `ProtectHome = true`). When it
+        is not under `/var/lib/bestfin-syncd`, its directory is created with
+        tmpfiles, owned by the service user.
+
+        Do not point it at the GUI database of an interactive user: the daemon
+        runs as its own user and two processes writing the same SQLite file
+        (WAL) is unsupported. To share the identity with the desktop app, use
+        `sops.shareWithUsers` + `bestfin --use-syncd` instead — each side keeps
+        its own database and they converge through the relays.
+      '';
     };
 
     user = lib.mkOption {
@@ -168,10 +187,29 @@ in
 
   config = lib.mkIf cfg.enable (lib.mkMerge [
     {
+      assertions = [
+        {
+          assertion = lib.hasPrefix "/" cfg.databasePath;
+          message = "services.bestfin-syncd.databasePath precisa ser um caminho absoluto (recebido: ${cfg.databasePath}).";
+        }
+        {
+          assertion =
+            !(lib.hasPrefix "/home/" cfg.databasePath || lib.hasPrefix "/root/" cfg.databasePath);
+          message = ''
+            services.bestfin-syncd.databasePath (${cfg.databasePath}) fica em
+            /home ou /root, que a unit não enxerga (ProtectHome = true). Use um
+            caminho como /var/lib/bestfin-syncd/bestfin.sqlite; para usar a
+            mesma identidade no app gráfico, veja sops.shareWithUsers.'';
+        }
+      ];
+
+      systemd.tmpfiles.rules = lib.optional customDatabaseDir
+        "d ${databaseDir} 0700 ${cfg.user} ${cfg.group} - -";
+
       users.users.${cfg.user} = lib.mkIf (cfg.user == "bestfin-syncd") {
         isSystemUser = true;
         group = cfg.group;
-        home = "/var/lib/bestfin-syncd";
+        home = stateDir;
       };
       users.groups.${cfg.group} = lib.mkIf (cfg.group == "bestfin-syncd") { };
 
@@ -223,7 +261,7 @@ in
           PrivateTmp = true;
           ReadOnlyPaths = [ keyFilePath ]
             ++ lib.optional (cfg.sops.ageKeyFile != null) cfg.sops.ageKeyFile;
-          ReadWritePaths = [ (builtins.dirOf cfg.databasePath) ];
+          ReadWritePaths = [ databaseDir ];
         };
 
         # `Assert*`/`Condition*` são directives de `[Unit]`, não de `[Service]`
