@@ -46,8 +46,8 @@ apontadas na revisão. Cada subitem é um commit separado na branch
 
 - [x] 3a. Mergers por entidade + tabela de prioridade única documentada.
 - [x] 3a. `SyncService` com a mesma API pública; testes de sync passam sem mudar asserts.
-- [ ] 3b. `dashboard_screen.dart` quebrado em widgets por seção.
-- [ ] 3b. Cálculos fora do `build` (domínio/providers); testes de dashboard passam sem mudar asserts.
+- [x] 3b. `dashboard_screen.dart` quebrado em widgets por seção.
+- [x] 3b. Cálculos fora do `build` (domínio/providers); testes de dashboard passam sem mudar asserts.
 - [ ] 4a. Bloqueio por PIN funciona sem `local_auth` (fallback PIN de 4 dígitos).
 - [ ] 4a. Configurações oferecem o bloqueio por PIN quando não há biometria.
 - [ ] 4b. Diálogo de confirmação antes de trocar a identidade de sync.
