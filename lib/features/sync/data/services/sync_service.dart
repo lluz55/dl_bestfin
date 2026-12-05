@@ -196,6 +196,9 @@ class SyncService {
       );
       // Categories and accounts must merge before transactions: foreign_keys
       // is ON and transactions/entries reference them.
+      // Full order: category/account/entity, goal/credit_card/budget, invoice,
+      // transaction, then recurring_rule/installment_plan (they reference
+      // transactions and are skipped when the transaction is missing).
       final sorted = [...records]
         ..sort((a, b) {
           final byType = _mergePriority(
@@ -308,9 +311,10 @@ class SyncService {
       case 'budget':
         return 1;
       case 'invoice':
+        return 2;
       case 'recurring_rule':
       case 'installment_plan':
-        return 2;
+        return 4;
       default:
         return 3;
     }
@@ -1093,6 +1097,13 @@ class SyncService {
       row['account_id'] as String?,
     );
 
+    if (resolvedAccountId == null) {
+      debugPrint(
+        '[Sync] Credit card $id ignorado: conta não encontrada',
+      );
+      return;
+    }
+
     await _db
         .into(_db.creditCards)
         .insertOnConflictUpdate(
@@ -1102,7 +1113,7 @@ class SyncService {
             limitAmount: Value(row['limit_amount'] as int? ?? 0),
             closingDay: Value(row['closing_day'] as int? ?? 5),
             dueDay: Value(row['due_day'] as int? ?? 10),
-            accountId: Value(resolvedAccountId ?? ''),
+            accountId: Value(resolvedAccountId),
             color: Value(row['color'] as String?),
             minPaymentPercent: Value(row['min_payment_percent'] as int? ?? 15),
             isArchived: Value(row['is_archived'] as bool? ?? false),

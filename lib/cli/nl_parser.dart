@@ -112,7 +112,7 @@ class NlParser {
   int? _extractAmount(String phrase) {
     // Procura padrões monetários: opcional R$, número com . milhares e , decimal
     final pattern = RegExp(
-      r'(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?|\d+(?:\.\d{1,2})?)',
+      r'(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[,.]\d{1,2})?)',
     );
     final matches = pattern.allMatches(phrase).toList();
     if (matches.isEmpty) return null;
@@ -133,11 +133,14 @@ class NlParser {
     var raw = best.group(1)!;
     // Normaliza: remove separador de milhar (.), troca vírgula por ponto
     // Se tem tanto . quanto ,, . é milhar e , é decimal (pt-BR).
-    // Se só tem ., pode ser decimal US — trata como decimal se 1-2 casas.
+    // Se só tem ., é milhar quando casa o padrão completo (1.500, 1.234.567);
+    // caso contrário (50.5, 50.00) é decimal.
     if (raw.contains('.') && raw.contains(',')) {
       raw = raw.replaceAll('.', '').replaceAll(',', '.');
     } else if (raw.contains(',')) {
       raw = raw.replaceAll(',', '.');
+    } else if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(raw)) {
+      raw = raw.replaceAll('.', '');
     }
     // Agora raw é formato US: 1500.50
     final value = double.tryParse(raw);

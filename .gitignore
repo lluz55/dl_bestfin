@@ -75,3 +75,6 @@ bestfin-*.tar.gz
 .mcp.json
 .mimocode/
 memory/
+
+# Estado local de ferramentas de agente
+.zcode/

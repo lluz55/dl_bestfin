@@ -16,6 +16,8 @@ class BackupCrypto {
   // "BFENCB1" — BestFin ENCrypted Backup, formato v1.
   static const List<int> _magic = [0x42, 0x46, 0x45, 0x4E, 0x43, 0x42, 0x31];
   static const int _iterations = 210000;
+  static const int _minIterations = 100000;
+  static const int _maxIterations = 5000000;
   static const int _saltLen = 16;
   static const int _nonceLen = 12;
   static const int _macLen = 16;
@@ -61,6 +63,9 @@ class BackupCrypto {
       }
     }
     final iterations = ByteData.sublistView(data, 7, 11).getUint32(0);
+    if (iterations < _minIterations || iterations > _maxIterations) {
+      throw const FormatException('Arquivo de backup criptografado inválido.');
+    }
     final salt = data.sublist(11, _headerLen);
     final nonce = data.sublist(_headerLen, _headerLen + _nonceLen);
     final mac = data.sublist(data.length - _macLen);

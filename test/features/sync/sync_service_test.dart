@@ -425,6 +425,120 @@ void main() {
     );
   });
 
+  group('ordem de merge do pull', () {
+    test(
+      'transação, regra recorrente e parcelamento no mesmo pull são todos aplicados',
+      () async {
+        transport.remoteRecords.addAll([
+          SyncRecord(
+            entityType: 'installment_plan',
+            entityId: 'plan-1',
+            updatedAt: 1001,
+            isDeleted: false,
+            payload: jsonEncode({
+              'id': 'plan-1',
+              'origin_transaction_id': 'tx-order',
+              'total_installments': 3,
+              'installment_value': 1000,
+              'updated_at': '2026-07-01T00:00:00.000',
+              'created_at': '2026-07-01T00:00:00.000',
+            }),
+          ),
+          SyncRecord(
+            entityType: 'recurring_rule',
+            entityId: 'rule-order',
+            updatedAt: 1002,
+            isDeleted: false,
+            payload: jsonEncode({
+              'id': 'rule-order',
+              'base_transaction_id': 'tx-order',
+              'frequency': 'monthly',
+              'interval': 1,
+              'next_date': '2026-08-01T00:00:00.000',
+              'status': 'active',
+              'updated_at': '2026-07-01T00:00:00.000',
+              'created_at': '2026-07-01T00:00:00.000',
+            }),
+          ),
+          remoteTransaction('tx-order', updatedAt: 1003),
+        ]);
+
+        final result = await service.pullRemoteChanges();
+        expect(result.failed, 0);
+
+        expect(
+          await (db.select(
+            db.transactions,
+          )..where((t) => t.id.equals('tx-order'))).getSingleOrNull(),
+          isNotNull,
+        );
+        expect(
+          await (db.select(
+            db.recurringRules,
+          )..where((r) => r.id.equals('rule-order'))).getSingleOrNull(),
+          isNotNull,
+        );
+        expect(
+          await (db.select(
+            db.installmentPlans,
+          )..where((p) => p.id.equals('plan-1'))).getSingleOrNull(),
+          isNotNull,
+        );
+      },
+    );
+  });
+
+  group('cartão de crédito no pull', () {
+    SyncRecord remoteCard() => SyncRecord(
+      entityType: 'credit_card',
+      entityId: 'cc-x',
+      updatedAt: 1002,
+      isDeleted: false,
+      payload: jsonEncode({
+        'id': 'cc-x',
+        'name': 'Visa',
+        'limit_amount': 500000,
+        'closing_day': 5,
+        'due_day': 10,
+        'account_id': 'acc-x',
+        'updated_at': '2026-01-01T00:00:00.000',
+        'created_at': '2026-01-01T00:00:00.000',
+      }),
+    );
+
+    test('cartão cuja conta não existe é ignorado sem falha', () async {
+      transport.remoteRecords.add(remoteCard());
+
+      final result = await service.pullRemoteChanges();
+      expect(result.failed, 0);
+      expect(await db.select(db.creditCards).get(), isEmpty);
+    });
+
+    test('conta e cartão no mesmo pull inserem o cartão', () async {
+      transport.remoteRecords.addAll([
+        remoteCard(),
+        SyncRecord(
+          entityType: 'account',
+          entityId: 'acc-x',
+          updatedAt: 1001,
+          isDeleted: false,
+          payload: jsonEncode({
+            'id': 'acc-x',
+            'name': 'Conta',
+            'type': 'checking',
+            'updated_at': '2026-01-01T00:00:00.000',
+            'created_at': '2026-01-01T00:00:00.000',
+          }),
+        ),
+      ]);
+
+      final result = await service.pullRemoteChanges();
+      expect(result.failed, 0);
+      final cards = await db.select(db.creditCards).get();
+      expect(cards.map((c) => c.id), ['cc-x']);
+    });
+  });
+
   group('versão de schema', () {
     test(
       'registro de versão mais nova é adiado, não aplicado, e marca updateRequired',

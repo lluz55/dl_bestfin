@@ -60,5 +60,20 @@ void main() {
       final b = await BackupCrypto.encrypt(plaintext, 'senha');
       expect(a, isNot(equals(b)));
     });
+
+    test('iterações fora da faixa são rejeitadas antes do KDF', () async {
+      final blob = await BackupCrypto.encrypt(plaintext, 'senha');
+      for (final iters in [0, 99999, 5000001, 0xFFFFFFFF]) {
+        final forged = Uint8List.fromList(blob);
+        ByteData.sublistView(forged, 7, 11).setUint32(0, iters);
+        await expectLater(
+          BackupCrypto.decrypt(forged, 'senha').timeout(
+            const Duration(seconds: 5),
+          ),
+          throwsA(isA<FormatException>()),
+          reason: 'iterations=$iters',
+        );
+      }
+    });
   });
 }

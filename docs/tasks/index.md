@@ -3,7 +3,7 @@ type: Task Index
 title: "BestFin — Índice de Tarefas"
 description: "Status e progresso de todas as tarefas do projeto. Consultar antes de iniciar qualquer implementação (Passo 3 do protocolo OKF)."
 tags: [bestfin, tasks, tracking]
-timestamp: 2026-11-07T20:30:00Z
+timestamp: 2026-11-10T12:00:00Z
 ---
 
 # Índice de Tarefas
@@ -80,6 +80,7 @@ timestamp: 2026-11-07T20:30:00Z
 | 63 | [Módulo NixOS do syncd com identidade via sops-nix](63-syncd-modulo-sops.md) | ✅ | 14/14 |
 | 64 | [Identidade raiz em nsec (NIP-19)](64-nsec-identity-root.md) | ✅ | 11/11 |
 | 80 | [Pareamento por QR entre Linux e Android](80-sync-qr-pairing-compat.md) | ✅ | 7/7 |
+| 81 | [Correções da revisão de código (nov/2026) — lote 1](81-correcoes-revisao-nov-2026.md) | ✅ | 11/11 |
 
 **Observações:**
 * Tarefas 57–60 criadas em 2026-09-05 a partir do plano de paridade UI↔TUI: a

@@ -38,6 +38,23 @@ void main() {
   ];
 
   group('NlParser', () {
+    test('valores com ponto de milhar e decimal (pt-BR)', () {
+      final p = NlParser(accounts: accounts, categories: categories);
+      const cases = {
+        '1.500': 150000,
+        '12.000': 1200000,
+        '1.234.567': 123456700,
+        '1.500,50': 150050,
+        '50.00': 5000,
+        '50.5': 5050,
+        '50,00': 5000,
+        '1500': 150000,
+      };
+      cases.forEach((input, cents) {
+        expect(p.parse('aluguel $input').amountCents, cents, reason: input);
+      });
+    });
+
     test('despesa simples "mercado 50 no cartão"', () {
       final p = NlParser(accounts: accounts, categories: categories);
       final r = p.parse('mercado 50 no cartão');
