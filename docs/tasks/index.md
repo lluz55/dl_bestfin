@@ -84,7 +84,7 @@ timestamp: 2026-12-05T00:00:00Z
 | 82 | [OCR de comprovantes: imagens e PDFs escaneados](82-ocr-comprovantes-imagem-pdf.md) | 🔄 | 27/39 |
 | 83 | [Inteligência on-device sem LLM](83-inteligencia-on-device-sem-llm.md) | 🔄 | 28/34 |
 | 84 | [Lote de performance, UX e design (nov/2026)](84-lote-perf-ux-design-nov-2026.md) | 🔄 | 20/22 |
-| 85 | [Busca de transações (texto), filtros salvos e busca global](85-busca-transacoes-e-global.md) | 🔄 | 13/15 |
+| 85 | [Busca de transações (texto), filtros salvos e busca global](85-busca-transacoes-e-global.md) | 🔄 | 15/16 |
 | 86 | [Regras de categorização do usuário](86-regras-categorizacao-usuario.md) | 🔄 | 19/20 |
 | 87 | [Importação de extrato OFX e CSV bancário com deduplicação](87-importacao-ofx-csv-dedup.md) | 🔄 | 15/19 |
 | 88 | [Melhorias pós-revisão: refatoração, segurança (lote 2) e ajustes](88-melhorias-pos-revisao.md) | ✅ | 18/18 |

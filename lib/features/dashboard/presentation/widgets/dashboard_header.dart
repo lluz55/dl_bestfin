@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/providers/user_profile_provider.dart';
@@ -203,6 +204,15 @@ class DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
                     ),
                   ),
                   const SizedBox(width: 8),
+                  // Busca global (task 85) — no desktop também abre com Ctrl+K.
+                  _TonalIconButton(
+                    key: const Key('dashboard-search'),
+                    icon: const Icon(Icons.search_rounded, size: 18),
+                    tooltip: 'Buscar',
+                    onPressed: () => context.push('/search'),
+                    cs: cs,
+                  ),
+                  const SizedBox(width: 6),
                   _TonalIconButton(
                     icon: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),

@@ -932,6 +932,16 @@ class _SidebarShortcuts extends ConsumerWidget {
             color: cs.outlineVariant.withValues(alpha: 0.4),
           ),
         ),
+        // Busca global (task 85): sempre visível, além do Ctrl+K.
+        _DrawerItem(
+          icon: Icons.search_rounded,
+          activeIcon: Icons.search_rounded,
+          label: 'Buscar',
+          isSelected: false,
+          onTap: () => context.push('/search'),
+          cs: cs,
+          tt: tt,
+        ),
         for (final s in shortcuts)
           _DrawerItem(
             icon: s.icon,
@@ -974,6 +984,14 @@ class _CollapsedSidebarShortcuts extends ConsumerWidget {
             height: 1,
             color: cs.outlineVariant.withValues(alpha: 0.4),
           ),
+        ),
+        _CollapsedDrawerItem(
+          icon: Icons.search_rounded,
+          activeIcon: Icons.search_rounded,
+          label: 'Buscar',
+          isSelected: false,
+          onTap: () => context.push('/search'),
+          cs: cs,
         ),
         for (final s in shortcuts)
           _CollapsedDrawerItem(

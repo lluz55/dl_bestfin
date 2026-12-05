@@ -4,9 +4,9 @@ id: "85"
 title: "Busca de transações (texto), filtros salvos e busca global"
 description: "Campo de busca textual na lista de transações (descrição, notas, favorecido, categoria e valor), persistência do último conjunto de filtros, filtros salvos nomeados e uma busca global (/search, Ctrl+K no desktop) por transações, contas, cartões, categorias e telas."
 tags: [feature, transações, busca, filtros, navegação]
-timestamp: 2026-11-29T00:00:00Z
+timestamp: 2026-12-05T00:00:00Z
 status: in_progress
-progress: 13/15
+progress: 15/16
 ---
 
 ## 1. Objetivo
@@ -55,8 +55,9 @@ ponto único de busca para o app inteiro.
 - [x] Ponto de entrada em Mais › Automação › Buscar
 
 ### Pendências
-- [ ] Testes (unitários de `amountSearchCandidates`, `searchMatches`, `TransactionFilters.fromJson`; repositório com `searchText`; widget do campo de busca) e validação manual em Android e Linux
-- [ ] Ícone/atalho de busca visível no shell (AppBar/barra lateral) — depende do dono do shell
+- [x] Testes: `amountSearchCandidates` e `searchMatches` (`search_text_test`), repositório com `searchText` (`transaction_search_test`), `TransactionFilters` JSON, persistência e filtros salvos (`transaction_filters_test`), widget do campo de busca com debounce (`transaction_search_field_test`)
+- [ ] Validação manual em Android e Linux — depende do dono
+- [x] Busca visível: botão "Buscar" no cabeçalho do Início e item "Buscar" na barra lateral (expandida e recolhida), além do Ctrl+K
 
 ## 4. Arquivos
 
