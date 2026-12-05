@@ -84,6 +84,19 @@ coluna `transactions.externalId` (+ índice) — ver
 [Importação OFX/CSV](../features/bank-import.md). Cada versão é um bloco
 `if (from < N)` em `onUpgrade`, em `app_database.dart`.
 
+### Teste de migração (obrigatório a cada bump)
+
+Cada bump de `schemaVersion` ganha:
+
+1. uma entrada em `kSchemaDowngrades` (`test/database/migration_test_helper.dart`)
+   com o SQL que desfaz, no schema atual, o que a versão acrescentou;
+2. um `test/database/migration_vNN_test.dart` usando `MigrationTestDb`:
+   `createAtVersion(NN - 1, seed: …)` simula o banco antigo, `open()` roda as
+   migrações e `userVersion`/`columnNames`/`indexNames` verificam o resultado.
+
+Sem a entrada do passo 1, `createAtVersion` falha para qualquer versão
+anterior — inclusive nos testes de migrações mais velhas.
+
 Geração de código: `nix develop -c flutter pub run build_runner build`
 (`dart run build_runner` falha na resolução de dependências do Flutter SDK).
 

@@ -1,78 +1,51 @@
-import 'dart:io';
-
 import 'package:bestfin/core/database/app_database.dart';
 import 'package:bestfin/features/categorization_rules/data/repositories/categorization_rule_repository.dart';
 import 'package:bestfin/features/categorization_rules/domain/models/categorization_rule.dart';
 import 'package:bestfin/features/transactions/data/repositories/transaction_repository.dart';
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqlite3/sqlite3.dart';
+
+import 'migration_test_helper.dart';
 
 void main() {
-  late Directory tempDir;
-  late File dbFile;
+  final mdb = MigrationTestDb();
+  setUp(mdb.setUp);
+  tearDown(mdb.tearDown);
 
-  setUp(() {
-    tempDir = Directory.systemTemp.createTempSync('bestfin_migration_v26_');
-    dbFile = File('${tempDir.path}/bestfin.sqlite');
-  });
-
-  tearDown(() {
-    if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
-  });
-
-  // Não há dump do schema v25 no repositório, então o banco "antigo" é
-  // simulado: cria-se o schema atual e desfaz-se exatamente o que a migração
-  // v26 acrescenta, voltando o user_version para 25.
-  Future<void> createV25Database() async {
-    final db = AppDatabase.forTesting(NativeDatabase(dbFile));
-    final repository = TransactionRepositoryImpl(db);
-    await db.accountsDao.insertAccount(
-      AccountsCompanion.insert(id: 'acc-1', name: 'Conta', type: 'checking'),
-    );
-    await repository.createTransaction(
-      date: DateTime(2026, 1, 10),
-      description: 'Antes da migração',
-      type: 'expense',
-      amount: 1234,
-      accountId: 'acc-1',
-    );
-    repository.dispose();
-    await db.close();
-
-    final raw = sqlite3.open(dbFile.path);
-    try {
-      raw.execute('DROP INDEX IF EXISTS transactions_external_idx');
-      raw.execute('DROP INDEX IF EXISTS categorization_rules_priority_idx');
-      raw.execute('DROP TABLE categorization_rules');
-      raw.execute('ALTER TABLE transactions DROP COLUMN external_id');
-      raw.execute('PRAGMA user_version = 25');
-    } finally {
-      raw.dispose();
-    }
-  }
+  // Banco v25 simulado pelo helper (schema atual menos o que a v26 e as
+  // versões seguintes acrescentaram), com uma transação gravada antes.
+  Future<void> createV25Database() => mdb.createAtVersion(
+    25,
+    seed: (db) async {
+      final repository = TransactionRepositoryImpl(db);
+      await db.accountsDao.insertAccount(
+        AccountsCompanion.insert(id: 'acc-1', name: 'Conta', type: 'checking'),
+      );
+      await repository.createTransaction(
+        date: DateTime(2026, 1, 10),
+        description: 'Antes da migração',
+        type: 'expense',
+        amount: 1234,
+        accountId: 'acc-1',
+      );
+      repository.dispose();
+    },
+  );
 
   test('v25 → v26 cria regras de categorização e transactions.externalId, '
       'preservando os dados', () async {
     await createV25Database();
 
-    final db = AppDatabase.forTesting(NativeDatabase(dbFile));
+    final db = mdb.open();
     addTearDown(db.close);
 
-    final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 26);
+    // A migração roda até o schema atual (v26 ou posterior).
+    expect(await userVersion(db), db.schemaVersion);
 
-    final columns = await db
-        .customSelect('PRAGMA table_info(transactions)')
-        .get();
-    expect(columns.map((row) => row.data['name']), contains('external_id'));
+    expect(await columnNames(db, 'transactions'), contains('external_id'));
 
-    final indexes = await db
-        .customSelect("SELECT name FROM sqlite_master WHERE type = 'index'")
-        .get();
-    final indexNames = indexes.map((row) => row.data['name']).toSet();
-    expect(indexNames, contains('transactions_external_idx'));
-    expect(indexNames, contains('categorization_rules_priority_idx'));
+    final indexes = await indexNames(db);
+    expect(indexes, contains('transactions_external_idx'));
+    expect(indexes, contains('categorization_rules_priority_idx'));
 
     // Dados anteriores intactos, com a coluna nova vazia.
     final repository = TransactionRepositoryImpl(db);
