@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/constants/transaction_types.dart';
@@ -372,11 +374,12 @@ class TransactionFiltersWidget extends ConsumerWidget {
 
     String categoryLabel = 'Categoria';
     if (filters.categoryId != null) {
-      final cat = categories.firstWhere(
-        (c) => c.id == filters.categoryId,
-        orElse: () => categories.first,
-      );
-      categoryLabel = cat.displayName;
+      // A categoria pode vir de um filtro restaurado/salvo antes de a lista
+      // carregar (ou já ter sido excluída): nunca assumir que existe.
+      final cat = categories
+          .where((c) => c.id == filters.categoryId)
+          .firstOrNull;
+      categoryLabel = cat?.displayName ?? 'Categoria';
     }
 
     String dateLabel = 'Período';
@@ -385,11 +388,36 @@ class TransactionFiltersWidget extends ConsumerWidget {
           '${DateFormatter.formatDate(filters.startDate!)} - ${DateFormatter.formatDate(filters.endDate!)}';
     }
 
-    return SingleChildScrollView(
+    final savedCount =
+        ref.watch(savedTransactionFiltersProvider).value?.length ?? 0;
+
+    final chips = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
+          if (filters.hasQuery) ...[
+            InputChip(
+              avatar: const Icon(Icons.search_rounded, size: 16),
+              label: Text(
+                '"${filters.query.trim()}"',
+                overflow: TextOverflow.ellipsis,
+              ),
+              onDeleted: () {
+                ref
+                    .read(transactionFiltersProvider.notifier)
+                    .update((state) => state.copyWith(clearQuery: true));
+              },
+              deleteButtonTooltipMessage: 'Limpar busca',
+            ),
+            const SizedBox(width: 8),
+          ],
+          AnimatedChip(
+            label: savedCount > 0 ? 'Salvos ($savedCount)' : 'Salvos',
+            icon: Icons.bookmark_border_rounded,
+            onTap: () => _showSavedFilters(context, ref),
+          ),
+          const SizedBox(width: 8),
           AnimatedChip(
             label: typeLabel,
             icon: Icons.filter_alt_outlined,
@@ -444,6 +472,253 @@ class TransactionFiltersWidget extends ConsumerWidget {
             ),
           ],
         ],
+      ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [const _TransactionSearchField(), chips],
+    );
+  }
+
+  void _showSavedFilters(BuildContext context, WidgetRef ref) {
+    showAdaptiveModal<void>(
+      context: context,
+      builder: (_) => const _SavedFiltersSheet(),
+    );
+  }
+}
+
+/// Campo de busca textual da lista: descrição, notas, favorecido, categoria e
+/// valor. Aplica o filtro com debounce para não refazer a consulta a cada
+/// tecla.
+class _TransactionSearchField extends ConsumerStatefulWidget {
+  const _TransactionSearchField();
+
+  @override
+  ConsumerState<_TransactionSearchField> createState() =>
+      _TransactionSearchFieldState();
+}
+
+class _TransactionSearchFieldState
+    extends ConsumerState<_TransactionSearchField> {
+  static const _debounceDuration = Duration(milliseconds: 300);
+
+  late final TextEditingController _controller;
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: ref.read(transactionFiltersProvider).query,
+    );
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    // Rebuild imediato só para mostrar/ocultar o botão de limpar.
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(_debounceDuration, () => _apply(value));
+  }
+
+  void _apply(String value) {
+    if (!mounted) return;
+    final query = value.trim();
+    if (query == ref.read(transactionFiltersProvider).query) return;
+    ref
+        .read(transactionFiltersProvider.notifier)
+        .update((state) => state.copyWith(query: query));
+  }
+
+  void _clear() {
+    _debounce?.cancel();
+    _controller.clear();
+    setState(() {});
+    _apply('');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Mantém o campo em sincronia quando o texto muda por fora (chip de busca
+    // removido, "Limpar filtros", navegação vinda do dashboard).
+    ref.listen(transactionFiltersProvider.select((f) => f.query), (_, next) {
+      if (next != _controller.text.trim()) {
+        _debounce?.cancel();
+        _controller.value = TextEditingValue(
+          text: next,
+          selection: TextSelection.collapsed(offset: next.length),
+        );
+        setState(() {});
+      }
+    });
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: TextField(
+        controller: _controller,
+        onChanged: _onChanged,
+        onSubmitted: (value) {
+          _debounce?.cancel();
+          _apply(value);
+        },
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: 'Buscar por descrição, favorecido, categoria ou valor',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: _controller.text.isEmpty
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Limpar busca',
+                  onPressed: _clear,
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Filtros salvos: aplicar, excluir e salvar o conjunto atual com um nome.
+class _SavedFiltersSheet extends ConsumerStatefulWidget {
+  const _SavedFiltersSheet();
+
+  @override
+  ConsumerState<_SavedFiltersSheet> createState() => _SavedFiltersSheetState();
+}
+
+class _SavedFiltersSheetState extends ConsumerState<_SavedFiltersSheet> {
+  final _nameController = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveCurrent() async {
+    final filters = ref.read(transactionFiltersProvider);
+    final saved = await ref
+        .read(savedTransactionFiltersProvider.notifier)
+        .save(_nameController.text, filters);
+    if (!mounted) return;
+    if (saved) {
+      _nameController.clear();
+      FocusScope.of(context).unfocus();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Não foi possível salvar: informe um nome (limite de 30 filtros).',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = ref.watch(transactionFiltersProvider);
+    final saved =
+        ref.watch(savedTransactionFiltersProvider).value ??
+        const <SavedTransactionFilter>[];
+    final canSave = !current.isEmptyIgnoringQuery;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          24,
+          24,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Filtros salvos',
+              style: context.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (saved.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  'Nenhum filtro salvo. Aplique filtros na lista e salve o '
+                  'conjunto com um nome para reutilizar depois.',
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    color: context.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final item in saved)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.bookmark_rounded),
+                        title: Text(
+                          item.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline_rounded),
+                          tooltip: 'Excluir filtro salvo',
+                          onPressed: () => ref
+                              .read(savedTransactionFiltersProvider.notifier)
+                              .delete(item.id),
+                        ),
+                        onTap: () {
+                          // Mantém o texto de busca atual; troca o resto.
+                          ref.read(transactionFiltersProvider.notifier).state =
+                              item.filters.copyWith(query: current.query);
+                          Navigator.of(context).pop();
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            const Divider(height: 24),
+            TextField(
+              controller: _nameController,
+              enabled: canSave,
+              maxLength: 40,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _saveCurrent(),
+              decoration: InputDecoration(
+                labelText: 'Nome do filtro',
+                helperText: canSave
+                    ? 'Salva tipo, contas, cartões, categoria e período atuais.'
+                    : 'Aplique algum filtro na lista para poder salvar.',
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppButton(
+              label: 'SALVAR FILTROS ATUAIS',
+              icon: Icons.bookmark_add_outlined,
+              expanded: true,
+              onPressed: canSave ? _saveCurrent : null,
+            ),
+          ],
+        ),
       ),
     );
   }
