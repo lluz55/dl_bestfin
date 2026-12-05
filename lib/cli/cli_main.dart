@@ -21,6 +21,7 @@ import 'package:path/path.dart' as p;
 import 'package:bestfin/cli/category_backtest.dart';
 import 'package:bestfin/cli/db_path_resolver.dart';
 import 'package:bestfin/cli/llm_bridge.dart';
+import 'package:bestfin/cli/ocr_dump.dart';
 import 'package:bestfin/cli/nl_parser.dart';
 import 'package:bestfin/cli/parse_result.dart';
 import 'package:bestfin/cli/syncd_identity.dart';
@@ -442,6 +443,8 @@ Future<int> _runDebug(List<String> args, {String? dbOverride}) async {
   final rest = args.sublist(1);
 
   switch (command) {
+    case 'ocr-dump':
+      return runOcrDump(rest);
     case 'category-backtest':
       if (rest.contains('--help') || rest.contains('-h')) {
         _printCategoryBacktestHelp();
@@ -491,16 +494,23 @@ Future<int> _runDebug(List<String> args, {String? dbOverride}) async {
 
 void _printDebugHelp() {
   stdout.writeln('''
-bestfin debug — ferramentas de diagnóstico (só leitura)
+bestfin debug — ferramentas de diagnóstico (não alteram o banco)
 
 Uso:
   bestfin debug category-backtest [--db <caminho>]
+  bestfin debug ocr-dump <imagem> [--out <pasta>] [--expected]
 
 Comandos:
   category-backtest   Roda o backtest do classificador de categoria sobre o
                       histórico e imprime só números agregados (previsões,
                       acertos, % de acerto e cobertura por sinal). Nunca
                       imprime descrições, nomes, valores ou ids.
+  ocr-dump            Roda o OCR (tesseract) numa imagem de comprovante e
+                      exporta o RecognizedDocument em JSON — a captura do
+                      corpus de testes da importação (tarefa 82). Com
+                      --expected, grava também o expected.json lido pelo
+                      extrator. O conteúdo é do comprovante: anonimize
+                      antes de versionar.
 ''');
 }
 

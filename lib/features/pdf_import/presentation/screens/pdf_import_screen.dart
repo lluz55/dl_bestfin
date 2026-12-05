@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:bestfin/core/widgets/app_button.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,6 +98,36 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
           _statusMessage = '';
         });
       }
+    }
+  }
+
+  /// Ferramenta de captura do corpus (tarefa 82, §12), só em build debug:
+  /// roda o OCR numa imagem e copia o `RecognizedDocument` em JSON — o mesmo
+  /// formato de `bestfin debug ocr-dump`. Nada é gravado nem enviado.
+  Future<void> _copyOcrJson() async {
+    final XFile? image;
+    try {
+      image = await ImagePicker().pickImage(source: ImageSource.gallery);
+    } catch (_) {
+      _showSnack('Não foi possível abrir a galeria.', error: true);
+      return;
+    }
+    if (image == null) return;
+    try {
+      final document = await ref
+          .read(textRecognizerProvider)
+          .recognizeFile(image.path);
+      final json = const JsonEncoder.withIndent(
+        '  ',
+      ).convert(document.toJson());
+      await Clipboard.setData(ClipboardData(text: json));
+      if (!mounted) return;
+      _showSnack(
+        'JSON do OCR copiado (${document.lines.length} linhas). '
+        'Anonimize antes de versionar.',
+      );
+    } catch (_) {
+      if (mounted) _showSnack('Falha no OCR.', error: true);
     }
   }
 
@@ -412,6 +444,13 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                   label: const Text('Tem o extrato em OFX ou CSV?'),
                   onPressed: () => context.push('/bank-import'),
                 ),
+                if (kDebugMode && ocrAvailable)
+                  TextButton.icon(
+                    key: const Key('pdf-import-copy-ocr-debug'),
+                    icon: const Icon(Icons.bug_report_outlined),
+                    label: const Text('Copiar OCR (debug)'),
+                    onPressed: _copyOcrJson,
+                  ),
               ],
 
               const SizedBox(height: 24),

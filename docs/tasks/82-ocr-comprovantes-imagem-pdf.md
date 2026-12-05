@@ -3,7 +3,7 @@ type: Task
 title: "OCR de comprovantes: imagens e PDFs escaneados (Android primeiro)"
 description: "Importar comprovantes a partir de foto, captura de tela e PDF sem camada de texto, com OCR no dispositivo, extrator genérico de comprovante e revisão obrigatória antes de gravar."
 tags: [feature, ocr, pdf-import, comprovante, pix, android, linux, mlkit]
-timestamp: 2026-11-10T19:00:00Z
+timestamp: 2026-12-05T00:00:00Z
 status: in_progress
 progress: 25/39
 ---
@@ -530,7 +530,7 @@ testes da fase passando. Não começar uma fase com a anterior incompleta.
 - [x] `MlKitTextRecognizer` com linhas ordenadas e geometria; `UnsupportedTextRecognizer`; provider por plataforma.
 - [ ] Build release Android passa; tamanho do APK antes/depois registrado (teto 15 MB). **Build passa; APK universal 121,3 → 151,5 MiB (+30,2 MiB): acima do teto — decisão do dono pendente (arm64 por arquitetura: 57,9 MiB).**
 - [x] Manifesto mesclado conferido (permissões/telemetria) e documentado.
-- [ ] Ferramenta de captura só em debug exporta `RecognizedDocument` em JSON.
+- [x] Ferramenta de captura exporta `RecognizedDocument` em JSON: `bestfin debug ocr-dump <imagem> [--out] [--expected]` (tesseract) e, só em build debug do app, "Copiar OCR (debug)" na tela de importação (ML Kit). Formato via `RecognizedDocument.toJson/fromJson`.
 - [ ] Corpus com ≥ 20 comprovantes anonimizados + `expected.json`.
 
 ### Fase 1 — imagem → transação (Android)
@@ -542,7 +542,7 @@ testes da fase passando. Não começar uma fase com a anterior incompleta.
 - [x] `ReceiptExtractor`: favorecido/pagador.
 - [x] `ReceiptExtractor`: instituição e identificador.
 - [x] `ReceiptExtractor`: descrição e confiança por campo.
-- [ ] Testes de unidade do extrator + teste das metas do corpus passando. **Testes de unidade ok; teste de metas do corpus pendente (depende das imagens do dono).**
+- [ ] Testes de unidade do extrator + teste das metas do corpus passando. **Testes de unidade ok; teste de metas do corpus pendente (depende das imagens do dono). O teste de metas já existe (`receipt_corpus_test.dart`) e fica em `skip` até haver 20 fixtures.**
 - [x] Campos novos em `PdfParsedTransaction` + `copyWith`.
 - [x] `ImportImageUseCase` (uma e várias imagens, falha parcial) + testes.
 - [x] Tela de importação: tirar foto, escolher imagem, textos e progresso; entradas escondidas sem motor.
@@ -562,7 +562,7 @@ testes da fase passando. Não começar uma fase com a anterior incompleta.
 
 ### Fase 3 — Linux
 - [ ] Medição dos dois motores no corpus registrada; motor escolhido pelo critério do §10.
-- [ ] Implementação do motor + `isAvailable` falso quando ausente.
+- [x] Implementação do motor + `isAvailable` falso quando ausente (`TesseractTextRecognizer`, testado em `tesseract_text_recognizer_test`). A escolha do motor ainda não foi validada pela medição do item anterior.
 - [x] `flake.nix` (tesseract `por`+`eng` no devShell, wrapper e apps) e entradas de imagem no TUI Linux.
 - [ ] Verificação manual no Linux registrada.
 
@@ -572,7 +572,7 @@ testes da fase passando. Não começar uma fase com a anterior incompleta.
 - [ ] Verificação manual: app do banco, galeria, app fechado e app aberto.
 
 ### Encerramento
-- [ ] `docs/okf/features/pdf-import.md` atualizado (fluxo com OCR, motores, limites, decisões do §2) e entrada em `docs/okf/log.md`.
+- [x] `docs/okf/features/pdf-import.md` atualizado (fluxo com OCR, motores, limites, decisões, manifesto mesclado) e entrada em `docs/okf/log.md`.
 - [x] `CHANGELOG.md` (`## Unreleased`) e linha em `docs/tasks/index.md`.
 
 ## 17. Critérios de aceitação
