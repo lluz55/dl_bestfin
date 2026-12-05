@@ -18,6 +18,19 @@ class BulkTransactionItem {
   /// exibidas como um único lançamento agrupado. null = lançamentos avulsos.
   final String? groupId;
 
+  /// Cartão de crédito de destino — quando informado, a linha vira despesa
+  /// de cartão (sem entries; o valor fica em `rawAmount`). Usado pela
+  /// importação de extratos; a tela "Inserir vários" não o preenche.
+  final String? creditCardId;
+  final String? notes;
+
+  /// Identificador externo da importação (FITID/hash) — ver
+  /// `Transactions.externalId`.
+  final String? externalId;
+
+  /// Origem do lançamento (`ofx`, `csv`...). null mantém o padrão do banco.
+  final String? source;
+
   const BulkTransactionItem({
     required this.date,
     required this.description,
@@ -29,5 +42,9 @@ class BulkTransactionItem {
     this.toAccountId,
     this.isCompleted = true,
     this.groupId,
+    this.creditCardId,
+    this.notes,
+    this.externalId,
+    this.source,
   });
 }
