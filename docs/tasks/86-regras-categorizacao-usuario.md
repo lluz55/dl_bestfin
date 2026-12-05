@@ -4,9 +4,9 @@ id: "86"
 title: "Regras de categorização do usuário"
 description: "Regras definidas pelo usuário (contém / começa com / igual / regex sobre descrição ou favorecido) que têm precedência sobre a predição estatística ao sugerir categoria no lançamento rápido, no formulário e nas importações, com tela de gestão, teste e aplicação às transações existentes."
 tags: [feature, categorização, regras, drift, sync, importação]
-timestamp: 2026-11-29T00:00:00Z
+timestamp: 2026-12-05T00:00:00Z
 status: in_progress
-progress: 16/19
+progress: 19/20
 ---
 
 ## 1. Objetivo
@@ -63,9 +63,10 @@ que o app sugere categoria.
 - [x] Acessos: Mais › Automação, ícone na AppBar de Categorias e "Criar regra a partir desta transação" na edição de transação
 
 ### Pendências
-- [ ] Testes (motor de regras, DAO/migration v26, merge de sync, precedência no preditor) e validação manual
-- [ ] Mostrar a categoria vinda de regra na **revisão** de PDF/OCR (hoje só é aplicada ao gravar)
-- [ ] Incluir as regras no backup/exportação JSON e no CLI/TUI
+- [x] Testes: motor (`apply_categorization_rules_test`), repositório, migration v26, merge de sync (`sync_service_test` › regra de categorização no pull), precedência no preditor (`predict_category_test`), revisão de PDF e backup JSON
+- [ ] Validação manual em aparelho (Android e Linux) — depende do dono
+- [x] Categoria vinda de regra visível na **revisão** de PDF/OCR ("<categoria> · regra"), recalculada ao editar descrição/tipo; a gravação usa a mesma sugestão
+- [x] Regras no backup/exportação JSON (`categorization_rules`, opcional na restauração) e no CLI/TUI: tela "Regras de categorização" (criar, editar, ativar, reordenar, testar/aplicar, excluir), `bestfin add` e importação de PDF da TUI aplicam as regras
 
 ## 4. Arquivos
 

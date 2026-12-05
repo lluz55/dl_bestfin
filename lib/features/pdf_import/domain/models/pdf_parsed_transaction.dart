@@ -43,6 +43,13 @@ class PdfParsedTransaction {
   /// item continua selecionado e o usuário decide.
   final String? possibleDuplicateOf;
 
+  /// Categoria sugerida por uma regra de categorização do usuário (task 86).
+  /// É a que será gravada na importação; a revisão mostra [ruleCategoryName].
+  final String? ruleCategoryId;
+
+  /// Nome de exibição de [ruleCategoryId], para a revisão.
+  final String? ruleCategoryName;
+
   bool selected;
 
   PdfParsedTransaction({
@@ -60,6 +67,8 @@ class PdfParsedTransaction {
     this.duplicateOf,
     this.duplicateOfDate,
     this.possibleDuplicateOf,
+    this.ruleCategoryId,
+    this.ruleCategoryName,
   });
 
   PdfParsedTransaction copyWith({
@@ -77,6 +86,9 @@ class PdfParsedTransaction {
     String? duplicateOf,
     DateTime? duplicateOfDate,
     String? possibleDuplicateOf,
+    String? ruleCategoryId,
+    String? ruleCategoryName,
+    bool clearRuleCategory = false,
   }) {
     return PdfParsedTransaction(
       date: date ?? this.date,
@@ -93,6 +105,12 @@ class PdfParsedTransaction {
       duplicateOf: duplicateOf ?? this.duplicateOf,
       duplicateOfDate: duplicateOfDate ?? this.duplicateOfDate,
       possibleDuplicateOf: possibleDuplicateOf ?? this.possibleDuplicateOf,
+      ruleCategoryId: clearRuleCategory
+          ? null
+          : ruleCategoryId ?? this.ruleCategoryId,
+      ruleCategoryName: clearRuleCategory
+          ? null
+          : ruleCategoryName ?? this.ruleCategoryName,
     );
   }
 }

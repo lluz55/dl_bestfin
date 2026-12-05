@@ -1,6 +1,7 @@
 import 'package:bestfin/cli/tui/context.dart';
 import 'package:bestfin/cli/tui/screens/accounts_screen.dart';
 import 'package:bestfin/cli/tui/screens/budgets_screen.dart';
+import 'package:bestfin/cli/tui/screens/categorization_rules_screen.dart';
 import 'package:bestfin/cli/tui/screens/goals_screen.dart';
 import 'package:bestfin/cli/tui/screens/settings_screen.dart';
 import 'package:bestfin/cli/tui/screens/transactions_screen.dart';
@@ -24,6 +25,7 @@ void main() {
         'Transações',
         'Contas',
         'Categorias',
+        'Regras de categorização',
         'Cartões de crédito',
         'Orçamentos',
         'Metas',
@@ -75,6 +77,10 @@ void main() {
     test('casa por prefixo quando não é ambíguo', () {
       expect(TuiApp.resolveArea(ctx, 'orc'), isA<BudgetsScreen>());
       expect(TuiApp.resolveArea(ctx, 'config'), isA<SettingsScreen>());
+      expect(
+        TuiApp.resolveArea(ctx, 'regras'),
+        isA<CategorizationRulesScreen>(),
+      );
     });
 
     test('devolve null para nome desconhecido, vazio ou ambíguo', () {

@@ -1,5 +1,6 @@
 import 'package:bestfin/core/utils/text_fold.dart';
 import 'package:bestfin/features/categorization_rules/domain/models/categorization_rule.dart';
+import 'package:bestfin/features/transactions/domain/models/transaction.dart';
 
 /// Tamanho máximo do padrão de uma regra (mesmo limite da coluna).
 const int kRulePatternMaxLength = 255;
@@ -132,4 +133,31 @@ RuleMatch? applyRules(
     }
   }
   return null;
+}
+
+/// Transações existentes que casariam com [rule] — base do "testar regra" e
+/// do "aplicar às existentes". Ignora transferências, divididas (a categoria
+/// fica nos splits) e as que já estão na categoria da regra quando
+/// [onlyChanging] é `true`.
+List<TransactionModel> transactionsMatchingRule(
+  CategorizationRule rule,
+  List<TransactionModel> transactions, {
+  bool onlyChanging = false,
+}) {
+  // O teste ignora o estado ativo/inativo: o usuário quer ver o efeito da
+  // regra mesmo antes de ativá-la.
+  final probe = rule.copyWith(isActive: true);
+  return [
+    for (final tx in transactions)
+      if (!tx.isSplit &&
+          tx.type.name != 'transfer' &&
+          (!onlyChanging || tx.categoryId != rule.categoryId) &&
+          ruleMatches(
+            probe,
+            description: tx.description,
+            entityName: tx.entity?.name,
+            type: tx.type.name,
+          ))
+        tx,
+  ];
 }

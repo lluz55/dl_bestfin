@@ -4,6 +4,7 @@ import 'package:bestfin/core/database/app_database.dart';
 import 'package:bestfin/features/accounts/data/repositories/account_repository.dart';
 import 'package:bestfin/features/budgets/data/repositories/budget_repository.dart';
 import 'package:bestfin/features/categories/data/repositories/category_repository.dart';
+import 'package:bestfin/features/categorization_rules/data/repositories/categorization_rule_repository.dart';
 import 'package:bestfin/features/credit_cards/data/repositories/credit_card_repository.dart';
 import 'package:bestfin/features/credit_cards/data/repositories/invoice_repository.dart';
 import 'package:bestfin/features/financing/data/repositories/financing_repository.dart';
@@ -58,6 +59,14 @@ class TuiContext {
     db,
   );
   late final StreakRepositoryImpl streaks = StreakRepositoryImpl(db.streaksDao);
+
+  /// Regras de categorização (task 86). "Aplicar às existentes" enfileira o
+  /// sync das transações alteradas pelo mesmo caminho da GUI.
+  late final CategorizationRuleRepositoryImpl categorizationRules =
+      CategorizationRuleRepositoryImpl(
+        db,
+        onTransactionsChanged: transactions.enqueueTransactionsSync,
+      );
 
   // ── Sync residente (task 57) ────────────────────────────────────────
   // Criados sob demanda: sem tocar em sync, nada de transporte Nostr é

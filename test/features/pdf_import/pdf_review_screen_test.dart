@@ -222,4 +222,49 @@ void main() {
     );
     expect(confirmBackground.onPressed, isNotNull);
   });
+
+  testWidgets('categoria vinda de regra aparece na revisão e é gravada', (
+    tester,
+  ) async {
+    await _insertAccount(db, 'Carteira');
+    await db.categoriesDao.insertCategory(
+      CategoriesCompanion.insert(
+        id: 'cat-pix',
+        name: 'Transferências',
+        icon: 'swap',
+        color: '#000000',
+        type: 'expense',
+      ),
+    );
+    await db
+        .into(db.categorizationRules)
+        .insert(
+          CategorizationRulesCompanion.insert(
+            id: 'rule-pix',
+            pattern: 'pix',
+            categoryId: 'cat-pix',
+          ),
+        );
+
+    await _pumpReview(tester, db, [_ocrTransaction()]);
+
+    expect(find.byKey(const Key('parsed-tile-rule-0')), findsOneWidget);
+    expect(find.text('Transferências · regra'), findsOneWidget);
+
+    // Descrição que deixa de casar com a regra remove a sugestão.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PdfReviewScreen)),
+    );
+    container.read(pdfImportProvider.notifier).updateDescription(0, 'Mercado');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('parsed-tile-rule-0')), findsNothing);
+
+    container.read(pdfImportProvider.notifier).updateDescription(0, 'Pix X');
+    await tester.pumpAndSettle();
+    expect(find.text('Transferências · regra'), findsOneWidget);
+    expect(
+      container.read(pdfImportProvider).value!.single.ruleCategoryId,
+      'cat-pix',
+    );
+  });
 }

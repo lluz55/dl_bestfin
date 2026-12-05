@@ -777,4 +777,114 @@ void main() {
       expect(tx, isNotNull);
     });
   });
+
+  group('regra de categorização no pull', () {
+    // O cursor de pull segue o relógio local: um segundo pull só relê eventos
+    // com timestamp recente.
+    int nowSeconds() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+    SyncRecord remoteCategory() => SyncRecord(
+      entityType: 'category',
+      entityId: 'cat-r',
+      updatedAt: 1001,
+      isDeleted: false,
+      payload: jsonEncode({
+        'id': 'cat-r',
+        'name': 'Transporte',
+        'icon': 'car',
+        'color': '#fff',
+        'type': 'expense',
+        'updated_at': '2026-01-01T00:00:00.000',
+        'created_at': '2026-01-01T00:00:00.000',
+      }),
+    );
+
+    SyncRecord remoteRule({
+      int updatedAt = 1002,
+      String updatedAtIso = '2026-01-02T00:00:00.000',
+      String pattern = 'uber',
+      bool isDeleted = false,
+    }) => SyncRecord(
+      entityType: 'categorization_rule',
+      entityId: 'rule-1',
+      updatedAt: updatedAt,
+      isDeleted: isDeleted,
+      payload: jsonEncode({
+        'id': 'rule-1',
+        'pattern': pattern,
+        'match_type': 'contains',
+        'target_field': 'description',
+        'category_id': 'cat-r',
+        'entity_id': 'ent-inexistente',
+        'priority': 3,
+        'is_active': true,
+        'updated_at': updatedAtIso,
+        'created_at': '2026-01-01T00:00:00.000',
+      }),
+    );
+
+    test('categoria e regra no mesmo pull inserem a regra', () async {
+      // A regra chega antes da categoria na lista bruta.
+      transport.remoteRecords.addAll([remoteRule(), remoteCategory()]);
+
+      final result = await service.pullRemoteChanges();
+      expect(result.failed, 0);
+
+      final rules = await db.select(db.categorizationRules).get();
+      expect(rules, hasLength(1));
+      expect(rules.single.pattern, 'uber');
+      expect(rules.single.categoryId, 'cat-r');
+      expect(rules.single.priority, 3);
+      // Favorecido inexistente degrada para null em vez de falhar a FK.
+      expect(rules.single.entityId, isNull);
+    });
+
+    test('regra cuja categoria não existe é ignorada sem falha', () async {
+      transport.remoteRecords.add(remoteRule());
+
+      final result = await service.pullRemoteChanges();
+      expect(result.failed, 0);
+      expect(await db.select(db.categorizationRules).get(), isEmpty);
+    });
+
+    test('edição local mais nova não é sobrescrita', () async {
+      transport.remoteRecords.addAll([remoteCategory(), remoteRule()]);
+      await service.pullRemoteChanges();
+      await (db.update(
+        db.categorizationRules,
+      )..where((r) => r.id.equals('rule-1'))).write(
+        CategorizationRulesCompanion(
+          pattern: const Value('local'),
+          updatedAt: Value(DateTime(2026, 2, 1)),
+        ),
+      );
+
+      transport.remoteRecords
+        ..clear()
+        ..add(remoteRule(updatedAt: nowSeconds(), pattern: 'remota'));
+      await service.pullRemoteChanges();
+
+      final rule = await db.select(db.categorizationRules).getSingle();
+      expect(rule.pattern, 'local');
+    });
+
+    test('exclusão remota remove a regra', () async {
+      transport.remoteRecords.addAll([remoteCategory(), remoteRule()]);
+      await service.pullRemoteChanges();
+      expect(await db.select(db.categorizationRules).get(), hasLength(1));
+
+      transport.remoteRecords
+        ..clear()
+        ..add(
+          remoteRule(
+            updatedAt: nowSeconds(),
+            updatedAtIso: '2026-03-01T00:00:00.000',
+            isDeleted: true,
+          ),
+        );
+      await service.pullRemoteChanges();
+
+      expect(await db.select(db.categorizationRules).get(), isEmpty);
+    });
+  });
 }

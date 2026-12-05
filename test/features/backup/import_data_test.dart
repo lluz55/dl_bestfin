@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bestfin/core/database/app_database.dart';
 import 'package:bestfin/features/backup/domain/backup_version.dart';
+import 'package:bestfin/features/backup/domain/usecases/export_json.dart';
 import 'package:bestfin/features/backup/domain/usecases/import_data.dart';
 
 void main() {
@@ -249,6 +251,61 @@ void main() {
 
         final preview = await importData.previewJson(olderJson);
         expect(preview['schema_version'], db.schemaVersion - 1);
+      },
+    );
+
+    test(
+      'regras de categorização vão no export JSON e voltam no restore',
+      () async {
+        await db.categoriesDao.insertCategory(
+          CategoriesCompanion.insert(
+            id: 'cat-t',
+            name: 'Transporte',
+            icon: 'car',
+            color: '#000000',
+            type: 'expense',
+          ),
+        );
+        await db
+            .into(db.categorizationRules)
+            .insert(
+              CategorizationRulesCompanion.insert(
+                id: 'rule-1',
+                pattern: 'uber',
+                categoryId: 'cat-t',
+                priority: const Value(2),
+              ),
+            );
+
+        final exported = await ExportJsonUseCase(db).execute();
+        expect(exported['categorization_rules'], hasLength(1));
+        final backup = json.encode(exported);
+
+        final preview = await importData.previewJson(backup);
+        expect((preview['counts'] as Map)['categorization_rules'], 1);
+
+        await db.delete(db.categorizationRules).go();
+        await importData.restoreJson(backup);
+
+        final rules = await db.select(db.categorizationRules).get();
+        expect(rules, hasLength(1));
+        expect(rules.single.pattern, 'uber');
+        expect(rules.single.categoryId, 'cat-t');
+        expect(rules.single.priority, 2);
+      },
+    );
+
+    test(
+      'backup sem a chave categorization_rules restaura normalmente',
+      () async {
+        final legacy = json.encode({
+          'version': kBackupFormatVersion,
+          'exported_at': '2026-05-28T12:00:00Z',
+          'accounts': [],
+        });
+
+        await importData.restoreJson(legacy);
+        expect(await db.select(db.categorizationRules).get(), isEmpty);
       },
     );
   });

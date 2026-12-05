@@ -724,6 +724,8 @@ class _BackupViewState extends ConsumerState<BackupView> {
         return 'Investimentos';
       case 'financings':
         return 'Financiamentos';
+      case 'categorization_rules':
+        return 'Regras de categorização';
       case 'recurring_rules':
         return 'Recorrentes';
       case 'badges':

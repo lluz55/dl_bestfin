@@ -7,6 +7,7 @@ import 'package:bestfin/cli/tui/screens/base.dart';
 import 'package:bestfin/cli/tui/screens/budgets_screen.dart';
 import 'package:bestfin/cli/tui/screens/cashflow_screen.dart';
 import 'package:bestfin/cli/tui/screens/categories_screen.dart';
+import 'package:bestfin/cli/tui/screens/categorization_rules_screen.dart';
 import 'package:bestfin/cli/tui/screens/chat_screen.dart';
 import 'package:bestfin/cli/tui/screens/credit_cards_screen.dart';
 import 'package:bestfin/cli/tui/screens/dashboard_screen.dart';
@@ -59,6 +60,11 @@ class TuiApp {
       'Categorias',
       'árvore de categorias, subcategorias e ordenação',
       CategoriesScreen.new,
+    ),
+    TuiEntry(
+      'Regras de categorização',
+      'categoria automática por descrição ou favorecido',
+      CategorizationRulesScreen.new,
     ),
     TuiEntry(
       'Cartões de crédito',

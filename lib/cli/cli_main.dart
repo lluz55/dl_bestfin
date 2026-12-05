@@ -5,6 +5,8 @@ import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/core/database/app_database.dart';
 import 'package:bestfin/core/database/db_file_validation.dart';
 import 'package:bestfin/core/intelligence/data/system_one_config.dart';
+import 'package:bestfin/features/categorization_rules/data/repositories/categorization_rule_repository.dart';
+import 'package:bestfin/features/categorization_rules/domain/models/categorization_rule.dart';
 import 'package:bestfin/features/sync/data/services/nostr_sync_service.dart';
 import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/data/services/sync_service.dart';
@@ -609,17 +611,37 @@ Future<ParsedTransaction> _applySuggestions(
             t.date.isAfter(DateTime.now().subtract(const Duration(days: 180))),
       )
       .toList();
-  if (history.isEmpty) return p;
+
+  // Regras de categorização do usuário (task 86): vencem o palpite
+  // estatístico e valem mesmo sem histórico.
+  final rules = needsCategory
+      ? [
+          for (final row in await db.categorizationRulesDao.getAllRules())
+            CategorizationRuleRepositoryImpl.fromRow(row),
+        ]
+      : const <CategorizationRule>[];
+  if (history.isEmpty && rules.isEmpty) return p;
 
   final now = DateTime.now();
   String? category;
+  var categoryFromRule = false;
   if (needsCategory) {
-    category = predictCategory(
+    final allowed = {
+      for (final c in await (db.select(
+        db.categories,
+      )..where((t) => t.isArchived.equals(false))).get())
+        c.id,
+    };
+    final prediction = predictCategoryWithSource(
       history,
       type: p.type,
       description: p.description,
       now: now,
+      rules: rules,
+      allowedCategoryIds: allowed,
     );
+    category = prediction?.categoryId;
+    categoryFromRule = prediction?.source == PredictionSource.rule;
   }
 
   String? account = p.accountId;
@@ -643,7 +665,11 @@ Future<ParsedTransaction> _applySuggestions(
   if (category == null && account == p.accountId) return p;
 
   final confidences = Map<String, FieldConfidence>.of(p.confidences);
-  if (category != null && confidences['category'] != FieldConfidence.high) {
+  if (categoryFromRule) {
+    // Regra é determinística, definida pelo próprio usuário.
+    confidences['category'] = FieldConfidence.high;
+  } else if (category != null &&
+      confidences['category'] != FieldConfidence.high) {
     confidences['category'] = FieldConfidence.medium;
   }
   if (account != null && account != p.accountId) {

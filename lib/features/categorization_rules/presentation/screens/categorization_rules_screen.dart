@@ -8,6 +8,7 @@ import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/categories/domain/models/category.dart';
 import 'package:bestfin/features/categories/presentation/providers/categories_provider.dart';
 import 'package:bestfin/features/categorization_rules/domain/models/categorization_rule.dart';
+import 'package:bestfin/features/categorization_rules/domain/usecases/apply_categorization_rules.dart';
 import 'package:bestfin/features/categorization_rules/presentation/providers/categorization_rules_provider.dart';
 import 'package:bestfin/features/categorization_rules/presentation/widgets/rule_form_sheet.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transactions_provider.dart';

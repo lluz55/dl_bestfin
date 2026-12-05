@@ -331,6 +331,7 @@ class ImportDataUseCase {
         'investments',
         'financings',
         'recurring_rules',
+        'categorization_rules',
         'badges',
         'streaks',
       ];
@@ -369,6 +370,7 @@ class ImportDataUseCase {
 
     await _db.transaction(() async {
       // 1. Delete in reverse dependency order
+      await _db.delete(_db.categorizationRules).go();
       await _db.delete(_db.attachments).go();
       await _db.delete(_db.entries).go();
       await _db.delete(_db.transactions).go();
@@ -412,6 +414,8 @@ class ImportDataUseCase {
       final streaksList = decoded['streaks'] as List? ?? [];
       final householdsList = decoded['households'] as List? ?? [];
       final householdMembersList = decoded['household_members'] as List? ?? [];
+      final categorizationRulesList =
+          decoded['categorization_rules'] as List? ?? [];
 
       // 3. Restore in dependency order
       for (final item in settingsList) {
@@ -435,6 +439,13 @@ class ImportDataUseCase {
       }
       for (final item in entitiesList) {
         await _db.into(_db.entities).insert(Entity.fromJson(item));
+      }
+      // Regras de categorização (schema v26) dependem de categorias e
+      // favorecidos. Backups anteriores não têm a chave.
+      for (final item in categorizationRulesList) {
+        await _db
+            .into(_db.categorizationRules)
+            .insert(CategorizationRuleRow.fromJson(item));
       }
       for (final item in holidaysList) {
         await _db.into(_db.holidays).insert(Holiday.fromJson(item));

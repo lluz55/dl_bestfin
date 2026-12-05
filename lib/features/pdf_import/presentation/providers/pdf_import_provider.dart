@@ -1,11 +1,13 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:bestfin/core/database/app_database.dart';
 import 'package:bestfin/core/database/database_provider.dart';
+import 'package:bestfin/features/categorization_rules/domain/models/categorization_rule.dart';
 import 'package:bestfin/features/categorization_rules/domain/usecases/apply_categorization_rules.dart';
-import 'package:bestfin/features/categorization_rules/presentation/providers/categorization_rules_provider.dart';
+import 'package:bestfin/features/categorization_rules/data/repositories/categorization_rule_repository.dart';
 import 'package:bestfin/features/pdf_import/data/repositories/import_duplicate_repository.dart';
 import 'package:bestfin/features/pdf_import/domain/models/pdf_parsed_transaction.dart';
 import 'package:bestfin/features/pdf_import/domain/usecases/import_pdf_usecase.dart';
@@ -80,11 +82,13 @@ class PdfImportNotifier
     if (list == null) return;
     final updated = List<PdfParsedTransaction>.from(list);
     final transaction = updated[index];
-    updated[index] = transaction.copyWith(
-      description: description,
-      lowConfidence: _without(
-        transaction.lowConfidence,
-        ReceiptField.counterparty,
+    updated[index] = _withRuleCategory(
+      transaction.copyWith(
+        description: description,
+        lowConfidence: _without(
+          transaction.lowConfidence,
+          ReceiptField.counterparty,
+        ),
       ),
     );
     state = AsyncValue.data(updated);
@@ -125,9 +129,11 @@ class PdfImportNotifier
     if (list == null) return;
     final updated = List<PdfParsedTransaction>.from(list);
     final transaction = updated[index];
-    updated[index] = transaction.copyWith(
-      type: type,
-      lowConfidence: _without(transaction.lowConfidence, ReceiptField.type),
+    updated[index] = _withRuleCategory(
+      transaction.copyWith(
+        type: type,
+        lowConfidence: _without(transaction.lowConfidence, ReceiptField.type),
+      ),
     );
     state = AsyncValue.data(updated);
   }
@@ -140,6 +146,62 @@ class PdfImportNotifier
             ? transaction.copyWith(selected: false)
             : transaction,
     ]);
+    unawaited(_applyRuleCategories());
+  }
+
+  /// Regras do usuário e categorias, carregadas uma vez por revisão.
+  _RuleContext? _rules;
+
+  AppDatabase get _database => ref.read(databaseProvider);
+
+  Future<_RuleContext> _loadRules() async {
+    final cached = _rules;
+    if (cached != null) return cached;
+    // Lê direto do DAO: o repositório de regras arrasta o de transações, que
+    // assina streams do drift só para isto.
+    final rules = [
+      for (final row in await _database.categorizationRulesDao.getAllRules())
+        CategorizationRuleRepositoryImpl.fromRow(row),
+    ];
+    final categories = rules.isEmpty
+        ? const <Category>[]
+        : await _database.select(_database.categories).get();
+    return _rules = _RuleContext(rules, categories);
+  }
+
+  /// Preenche [PdfParsedTransaction.ruleCategoryId] de cada item para que a
+  /// revisão mostre a categoria que a regra vai aplicar (task 86).
+  Future<void> _applyRuleCategories() async {
+    final _RuleContext context;
+    try {
+      context = await _loadRules();
+    } catch (_) {
+      // Sem regras legíveis: os itens seguem sem categoria, como antes.
+      return;
+    }
+    if (!ref.mounted || context.rules.isEmpty) return;
+    final list = state.value;
+    if (list == null) return;
+    state = AsyncValue.data([for (final tx in list) _withRuleCategory(tx)]);
+  }
+
+  /// Recalcula a categoria de regra de [tx] com as regras já carregadas.
+  /// Antes do carregamento, devolve [tx] sem mudanças.
+  PdfParsedTransaction _withRuleCategory(PdfParsedTransaction tx) {
+    final context = _rules;
+    if (context == null || context.rules.isEmpty) return tx;
+    final match = applyRules(
+      context.rules,
+      description: tx.description,
+      entityName: tx.counterparty,
+      type: tx.type,
+      allowedCategoryIds: context.allowedFor(tx.type),
+    );
+    if (match == null) return tx.copyWith(clearRuleCategory: true);
+    return tx.copyWith(
+      ruleCategoryId: match.categoryId,
+      ruleCategoryName: context.nameOf(match.categoryId),
+    );
   }
 
   static Set<ReceiptField> _without(
@@ -151,6 +213,7 @@ class PdfImportNotifier
   }
 
   void reset() {
+    _rules = null;
     state = const AsyncValue.data([]);
   }
 
@@ -164,33 +227,13 @@ class PdfImportNotifier
     if (selected.isEmpty) return 0;
 
     // Regras de categorização do usuário (task 86): a primeira que casa com a
-    // descrição ou com o favorecido define a categoria do item importado.
-    // Sem regra, o item entra sem categoria, como antes.
-    final rules = await ref
-        .read(categorizationRuleRepositoryProvider)
-        .getRules();
-    final categories = rules.isEmpty
-        ? const <Category>[]
-        : await ref
-              .read(databaseProvider)
-              .categoriesDao
-              .watchAllCategories()
-              .first;
+    // descrição ou com o favorecido define a categoria do item importado — a
+    // mesma mostrada na revisão. Sem regra, o item entra sem categoria.
+    await _loadRules();
 
     final createTx = ref.read(_createTransactionProvider);
     for (final tx in selected) {
-      final ruleCategoryId = rules.isEmpty
-          ? null
-          : applyRules(
-              rules,
-              description: tx.description,
-              entityName: tx.counterparty,
-              type: tx.type,
-              allowedCategoryIds: {
-                for (final c in categories)
-                  if (c.type == tx.type && !c.isArchived) c.id,
-              },
-            )?.categoryId;
+      final ruleCategoryId = _withRuleCategory(tx).ruleCategoryId;
       await createTx(
         date: tx.date,
         description: tx.description,
@@ -203,6 +246,23 @@ class PdfImportNotifier
     }
     return selected.length;
   }
+}
+
+/// Regras do usuário e as categorias usadas para validar a sugestão.
+class _RuleContext {
+  _RuleContext(this.rules, List<Category> categories)
+    : _categories = {for (final c in categories) c.id: c};
+
+  final List<CategorizationRule> rules;
+  final Map<String, Category> _categories;
+
+  /// Categorias do [type] que ainda podem receber lançamentos.
+  Set<String> allowedFor(String type) => {
+    for (final c in _categories.values)
+      if (c.type == type && !c.isArchived) c.id,
+  };
+
+  String? nameOf(String id) => _categories[id]?.name;
 }
 
 final pdfImportProvider =

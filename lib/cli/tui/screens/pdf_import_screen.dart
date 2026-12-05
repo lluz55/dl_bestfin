@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:bestfin/cli/tui/screens/base.dart';
 import 'package:bestfin/cli/tui/term.dart';
+import 'package:bestfin/features/categorization_rules/domain/usecases/apply_categorization_rules.dart';
 import 'package:bestfin/features/pdf_import/data/ocr/tesseract_text_recognizer.dart';
 import 'package:bestfin/features/pdf_import/domain/usecases/import_image_usecase.dart';
 import 'package:bestfin/features/pdf_import/domain/models/pdf_parsed_transaction.dart';
@@ -105,10 +106,23 @@ class PdfImportScreen extends Screen {
 
     final (choseCategory, category) = await pickCategoryOptional(
       'Categoria (aplicada a todos)',
+      noneLabel: '(pelas regras de categorização)',
     );
     if (!choseCategory) return;
 
+    // Sem categoria fixa, cada linha recebe a da primeira regra do usuário
+    // que casar (task 86) — o mesmo critério da importação na GUI.
+    final ruleCategories = category == null
+        ? await _ruleCategories([for (final i in picked) parsed[i]])
+        : const <PdfParsedTransaction, String>{};
+
     Term.writeln();
+    if (ruleCategories.isNotEmpty) {
+      Term.writeln(
+        '  ${Term.gray}${ruleCategories.length} lançamento(s) categorizado(s) '
+        'por regra.${Term.reset}',
+      );
+    }
     if (!Term.confirm(
       'Importar ${picked.length} lançamento(s) para ${account.name}?',
       defaultYes: true,
@@ -124,13 +138,38 @@ class PdfImportScreen extends Screen {
               description: parsed[i].description,
               type: parsed[i].type,
               amount: parsed[i].amountCents,
-              categoryId: category?.id,
+              categoryId: category?.id ?? ruleCategories[parsed[i]],
               accountId: account.id,
             ),
           )
           .toList();
       await ctx.transactions.createTransactionsBulk(items);
     }, successMessage: '${picked.length} lançamento(s) importado(s).');
+  }
+
+  /// Categoria da primeira regra ativa que casa com cada item, restrita às
+  /// categorias não arquivadas do tipo do item.
+  Future<Map<PdfParsedTransaction, String>> _ruleCategories(
+    List<PdfParsedTransaction> items,
+  ) async {
+    final rules = await ctx.categorizationRules.getRules();
+    if (rules.isEmpty) return const {};
+    final categories = await ctx.rawCategories();
+    final out = <PdfParsedTransaction, String>{};
+    for (final tx in items) {
+      final match = applyRules(
+        rules,
+        description: tx.description,
+        entityName: tx.counterparty,
+        type: tx.type,
+        allowedCategoryIds: {
+          for (final c in categories)
+            if (c.type == tx.type) c.id,
+        },
+      );
+      if (match != null) out[tx] = match.categoryId;
+    }
+    return out;
   }
 
   static String _expandHome(String path) {

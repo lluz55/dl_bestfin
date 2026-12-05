@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bestfin/core/constants/transaction_types.dart';
+import 'package:bestfin/features/categorization_rules/domain/models/categorization_rule.dart';
 import 'package:bestfin/features/transactions/domain/models/entry.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction.dart';
 import 'package:bestfin/features/transactions/domain/usecases/predict_category.dart';
@@ -379,6 +380,152 @@ void main() {
       );
       expect(prediction?.categoryId, 'food');
       expect(prediction?.source, PredictionSource.general);
+    });
+  });
+
+  group('predictCategoryWithSource com regras do usuário', () {
+    CategorizationRule rule({
+      required String id,
+      required String pattern,
+      required String categoryId,
+      int priority = 0,
+      bool isActive = true,
+      RuleTargetField targetField = RuleTargetField.description,
+      String? transactionType,
+    }) {
+      return CategorizationRule(
+        id: id,
+        pattern: pattern,
+        targetField: targetField,
+        transactionType: transactionType,
+        categoryId: categoryId,
+        priority: priority,
+        isActive: isActive,
+        createdAt: now,
+        updatedAt: now,
+      );
+    }
+
+    // Histórico que aponta forte para "food" em descrições com "uber".
+    List<TransactionModel> history() => [
+      for (var i = 0; i < 5; i++)
+        tx(
+          id: 'h$i',
+          date: now,
+          description: 'Uber Eats $i',
+          amount: 100,
+          categoryId: 'food',
+          entityId: 'e-uber',
+        ),
+    ];
+
+    test('regra que casa vence entidade, descrição e palavras', () {
+      final prediction = predictCategoryWithSource(
+        history(),
+        type: TransactionType.expense,
+        entityId: 'e-uber',
+        description: 'UBER TRIP',
+        now: now,
+        rules: [rule(id: 'r1', pattern: 'uber trip', categoryId: 'transport')],
+      );
+      expect(prediction?.categoryId, 'transport');
+      expect(prediction?.source, PredictionSource.rule);
+    });
+
+    test('regra inativa ou que não casa cai na predição estatística', () {
+      final prediction = predictCategoryWithSource(
+        history(),
+        type: TransactionType.expense,
+        entityId: 'e-uber',
+        description: 'Uber Eats 9',
+        now: now,
+        rules: [
+          rule(
+            id: 'r1',
+            pattern: 'uber',
+            categoryId: 'transport',
+            isActive: false,
+          ),
+          rule(id: 'r2', pattern: 'taxi', categoryId: 'transport'),
+        ],
+      );
+      expect(prediction?.categoryId, 'food');
+      expect(prediction?.source, isNot(PredictionSource.rule));
+    });
+
+    test('a regra de menor prioridade vence quando várias casam', () {
+      final prediction = predictCategoryWithSource(
+        const [],
+        type: TransactionType.expense,
+        description: 'uber trip',
+        now: now,
+        rules: [
+          rule(id: 'r2', pattern: 'uber', categoryId: 'b', priority: 2),
+          rule(id: 'r1', pattern: 'trip', categoryId: 'a', priority: 1),
+        ],
+      );
+      expect(prediction?.categoryId, 'a');
+    });
+
+    test('regra sobre favorecido usa entityName', () {
+      final prediction = predictCategoryWithSource(
+        const [],
+        type: TransactionType.expense,
+        description: 'pagamento',
+        entityName: 'Posto Ipiranga',
+        now: now,
+        rules: [
+          rule(
+            id: 'r1',
+            pattern: 'ipiranga',
+            categoryId: 'fuel',
+            targetField: RuleTargetField.entity,
+          ),
+        ],
+      );
+      expect(prediction?.categoryId, 'fuel');
+      expect(prediction?.source, PredictionSource.rule);
+    });
+
+    test('regra de outro tipo de transação não se aplica', () {
+      final prediction = predictCategoryWithSource(
+        const [],
+        type: TransactionType.expense,
+        description: 'salario',
+        now: now,
+        rules: [
+          rule(
+            id: 'r1',
+            pattern: 'salario',
+            categoryId: 'salary',
+            transactionType: 'income',
+          ),
+        ],
+      );
+      expect(prediction, isNull);
+    });
+
+    test('regra com categoria fora de allowedCategoryIds é ignorada', () {
+      final prediction = predictCategoryWithSource(
+        const [],
+        type: TransactionType.expense,
+        description: 'uber',
+        now: now,
+        allowedCategoryIds: {'food'},
+        rules: [rule(id: 'r1', pattern: 'uber', categoryId: 'transport')],
+      );
+      expect(prediction, isNull);
+    });
+
+    test('transferência nunca recebe categoria de regra', () {
+      final prediction = predictCategoryWithSource(
+        const [],
+        type: TransactionType.transfer,
+        description: 'uber',
+        now: now,
+        rules: [rule(id: 'r1', pattern: 'uber', categoryId: 'transport')],
+      );
+      expect(prediction, isNull);
     });
   });
 }

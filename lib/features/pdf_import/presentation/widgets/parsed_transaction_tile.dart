@@ -322,6 +322,13 @@ class _ParsedTransactionTileState extends State<ParsedTransactionTile> {
                         color: warning,
                         text: 'Possível duplicata de uma transação existente',
                       ),
+                    if (tx.ruleCategoryId != null)
+                      _NoticeRow(
+                        key: Key('parsed-tile-rule-${widget.index}'),
+                        icon: Icons.rule_rounded,
+                        color: cs.primary,
+                        text: '${tx.ruleCategoryName ?? 'Categoria'} · regra',
+                      ),
                   ],
                 ),
               ),
@@ -433,6 +440,7 @@ class _NoticeRow extends StatelessWidget {
   final String text;
 
   const _NoticeRow({
+    super.key,
     required this.icon,
     required this.color,
     required this.text,

@@ -45,7 +45,10 @@ class CategorizationRuleRepositoryImpl implements CategorizationRuleRepository {
   /// de transações).
   final Future<void> Function(List<String> ids)? onTransactionsChanged;
 
-  static CategorizationRule _fromRow(db.CategorizationRuleRow row) {
+  /// Converte a linha do Drift no modelo de domínio. Público para leitores
+  /// que só precisam das regras (importação de PDF, CLI) sem instanciar o
+  /// repositório inteiro.
+  static CategorizationRule fromRow(db.CategorizationRuleRow row) {
     return CategorizationRule(
       id: row.id,
       pattern: row.pattern,
@@ -73,14 +76,14 @@ class CategorizationRuleRepositoryImpl implements CategorizationRuleRepository {
   @override
   Stream<List<CategorizationRule>> watchRules() {
     return _database.categorizationRulesDao.watchAllRules().map(
-      (rows) => rows.map(_fromRow).toList(),
+      (rows) => rows.map(fromRow).toList(),
     );
   }
 
   @override
   Future<List<CategorizationRule>> getRules() async {
     final rows = await _database.categorizationRulesDao.getAllRules();
-    return rows.map(_fromRow).toList();
+    return rows.map(fromRow).toList();
   }
 
   @override
