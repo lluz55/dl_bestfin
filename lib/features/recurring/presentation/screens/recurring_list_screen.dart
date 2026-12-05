@@ -5,12 +5,12 @@ import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/core/widgets/app_button.dart';
-import 'package:bestfin/core/widgets/amount_display.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/recurring/domain/models/recurring_rule.dart';
 import 'package:bestfin/features/recurring/presentation/providers/recurring_provider.dart';
 import 'package:bestfin/features/recurring/presentation/widgets/recurring_card.dart';
+import 'package:bestfin/features/recurring/presentation/widgets/recurring_suggestions_banner.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transaction_form_modal_provider.dart';
 
 class RecurringListScreen extends ConsumerStatefulWidget {
@@ -92,14 +92,14 @@ class _RecurringListScreenState extends ConsumerState<RecurringListScreen>
   @override
   Widget build(BuildContext context) {
     final cs = context.colorScheme;
-    final tt = context.textTheme;
     final isExpanded = Breakpoints.isExpanded(context);
 
     return Scaffold(
       backgroundColor: cs.surface,
       appBar: AppPageAppBar(
         title: 'Recorrentes',
-        infoDescription: 'Gerencie transações recorrentes como assinaturas, mensalidades e contas fixas. Configure a frequência e a renovação automática.',
+        infoDescription:
+            'Gerencie transações recorrentes como assinaturas, mensalidades e contas fixas. Configure a frequência e a renovação automática.',
         infoFeatures: [
           'Transações com renovação automática',
           'Frequência: diária, semanal, mensal, anual',
@@ -123,6 +123,7 @@ class _RecurringListScreenState extends ConsumerState<RecurringListScreen>
       ),
       body: Column(
         children: [
+          const RecurringSuggestionsBanner(),
           TabBar(
             controller: _tabController,
             tabs: const [

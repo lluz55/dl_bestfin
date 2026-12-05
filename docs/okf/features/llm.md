@@ -116,3 +116,9 @@ A geração de texto do LLM é apenas uma camada de *fala* sobre números já co
 
 [1] [Task 25 — Expansão de IA](../../tasks/25-ai-expansion.md)
 [2] [Task 26 — Motor LLM Nativo Android](../../tasks/26-android-native-llm.md)
+
+## Relação com a inteligência sem LLM
+
+Categoria por palavras, recorrências, anomalias e insights por template rodam
+sem este motor; ver [[on-device-intelligence]]. OCR de comprovantes não usa
+este LLM: ver [[pdf-import]] (ML Kit no Android, tesseract no Linux).
