@@ -445,7 +445,13 @@ class ImportDataUseCase {
       for (final item in installmentPlansList) {
         await _db
             .into(_db.installmentPlans)
-            .insert(InstallmentPlan.fromJson(item));
+            .insert(
+              InstallmentPlan.fromJson(<String, dynamic>{
+                ...item,
+                // Backups anteriores ao schema v27 não têm updatedAt.
+                'updatedAt': item['updatedAt'] ?? item['createdAt'],
+              }),
+            );
       }
       for (final item in recurringRulesList) {
         await _db.into(_db.recurringRules).insert(RecurringRule.fromJson(item));

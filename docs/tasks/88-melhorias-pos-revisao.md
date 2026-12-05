@@ -51,15 +51,15 @@ apontadas na revisão. Cada subitem é um commit separado na branch
 - [x] 4a. Bloqueio por PIN funciona sem `local_auth` (fallback PIN de 4 dígitos).
 - [x] 4a. Configurações oferecem o bloqueio por PIN quando não há biometria.
 - [x] 4b. Diálogo de confirmação antes de trocar a identidade de sync.
-- [ ] 4c. Coluna `installment_plans.updated_at` + migração v27.
-- [ ] 4c. Teste de migração v26 → v27.
-- [ ] 4c. Merge de sync usa `updated_at` (LWW) com fallback para payload antigo.
+- [x] 4c. Coluna `installment_plans.updated_at` + migração v27.
+- [x] 4c. Teste de migração v26 → v27.
+- [x] 4c. Merge de sync usa `updated_at` (LWW) com fallback para payload antigo.
 - [ ] 4d. `.github/workflows/ci.yml` com analyze + test via `nix develop .#ci -c`.
 - [ ] 4e. Caminho do banco do `syncd` investigado e corrigido/documentado.
 - [ ] 4f. Proposta de banco cifrado no desktop escrita (abaixo).
 - [ ] 5a. `scripts/` sem `avoid_print`/`unintended_html_in_doc_comment`/`use_null_aware_elements`.
 - [x] 5b. Helper de teste de migração reutilizável.
-- [ ] 5b. Teste da migração nova usa o helper.
+- [x] 5b. Teste da migração nova usa o helper.
 - [ ] `nix develop -c flutter analyze` sem aumento de issues em relação ao baseline.
 - [ ] `nix develop -c flutter test` completo.
 

@@ -526,7 +526,7 @@ class SyncService {
           'total_installments': ip.totalInstallments,
           'installment_value': ip.installmentValue,
           'created_at': ip.createdAt.toIso8601String(),
-          'updated_at': ip.createdAt.toIso8601String(),
+          'updated_at': ip.updatedAt.toIso8601String(),
         },
       );
     }

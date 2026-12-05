@@ -23,8 +23,14 @@ class InstallmentPlanMerger extends RemoteMerger {
     final remoteUpdatedAt = DateTime.tryParse(
       row['updated_at'] as String? ?? '',
     );
+    // Last-write-wins por updatedAt (schema v27; antes comparava com
+    // createdAt e qualquer edição remota sobrescrevia a local). Payloads de
+    // versões antigas mandam `updated_at` = `created_at`: valem como "editado
+    // na criação" — vencem um plano local nunca editado e perdem para uma
+    // edição local posterior. Sem `updated_at` (tombstones), o SyncService
+    // preenche com o horário do evento.
     if (local != null && remoteUpdatedAt != null) {
-      if (local.createdAt.isAfter(remoteUpdatedAt)) return;
+      if (local.updatedAt.isAfter(remoteUpdatedAt)) return;
     }
 
     final isDeleted = row['is_deleted'] as bool? ?? false;
@@ -54,6 +60,7 @@ class InstallmentPlanMerger extends RemoteMerger {
             originTransactionId: Value(resolvedOriginTxId),
             totalInstallments: Value(row['total_installments'] as int? ?? 1),
             installmentValue: Value(row['installment_value'] as int? ?? 0),
+            updatedAt: Value(remoteUpdatedAt ?? DateTime.now()),
             createdAt: Value(
               DateTime.tryParse(row['created_at'] as String? ?? '') ??
                   DateTime.now(),

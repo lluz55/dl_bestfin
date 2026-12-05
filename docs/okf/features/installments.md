@@ -28,6 +28,14 @@ Permite registrar compras parceladas (ex: TV em 12x) gerando automaticamente as 
 | `widgets/installment_progress_widget.dart` | Progresso de parcelas pagas/restantes |
 | `widgets/future_commitments_timeline.dart` | Timeline de compromissos futuros |
 
+## Sync
+
+`installment_plans.updatedAt` (schema v27) é o carimbo de last-write-wins: o
+`InstallmentPlanMerger` só aplica um plano remoto se o local não for mais
+novo, e `updateInstallmentPlan` atualiza o campo. Payloads de versões antigas
+mandam `updated_at` = `created_at` e valem como "editado na criação". Backups
+JSON sem `updatedAt` são restaurados com o `createdAt`.
+
 ## Dependências
 
 - [Transações](transactions.md) — cada parcela é uma transação

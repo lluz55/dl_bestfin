@@ -251,7 +251,10 @@ class InstallmentRepositoryImpl implements InstallmentRepository {
       await (_database.update(
         _database.installmentPlans,
       )..where((p) => p.id.equals(planId))).write(
-        db.InstallmentPlansCompanion(installmentValue: Value(baseValue)),
+        db.InstallmentPlansCompanion(
+          installmentValue: Value(baseValue),
+          updatedAt: Value(DateTime.now()),
+        ),
       );
     });
 
@@ -390,7 +393,7 @@ class InstallmentRepositoryImpl implements InstallmentRepository {
             'total_installments': plan.totalInstallments,
             'installment_value': plan.installmentValue,
             'created_at': plan.createdAt.toIso8601String(),
-            'updated_at': plan.createdAt.toIso8601String(),
+            'updated_at': plan.updatedAt.toIso8601String(),
           };
 
     await _database.syncQueueDao.enqueue(

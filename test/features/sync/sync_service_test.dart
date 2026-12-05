@@ -539,6 +539,107 @@ void main() {
     });
   });
 
+  group('parcelamento: last-write-wins por updatedAt', () {
+    Future<void> seedLocalPlan({
+      required DateTime createdAt,
+      required DateTime updatedAt,
+    }) async {
+      await seedLocalTransaction('tx-plan', accountId: 'acc-1');
+      await db
+          .into(db.installmentPlans)
+          .insert(
+            InstallmentPlansCompanion.insert(
+              id: 'plan-lww',
+              originTransactionId: 'tx-plan',
+              totalInstallments: 3,
+              installmentValue: 1000,
+              createdAt: Value(createdAt),
+              updatedAt: Value(updatedAt),
+            ),
+          );
+    }
+
+    SyncRecord remotePlan({
+      required String createdAt,
+      String? updatedAt,
+      int installmentValue = 2000,
+    }) => SyncRecord(
+      entityType: 'installment_plan',
+      entityId: 'plan-lww',
+      updatedAt: 1001,
+      isDeleted: false,
+      payload: jsonEncode({
+        'id': 'plan-lww',
+        'origin_transaction_id': 'tx-plan',
+        'total_installments': 3,
+        'installment_value': installmentValue,
+        'created_at': createdAt,
+        'updated_at': ?updatedAt,
+      }),
+    );
+
+    Future<InstallmentPlan> localPlan() => (db.select(
+      db.installmentPlans,
+    )..where((p) => p.id.equals('plan-lww'))).getSingle();
+
+    test(
+      'edição local mais nova não é sobrescrita por remota antiga',
+      () async {
+        await seedLocalPlan(
+          createdAt: DateTime(2026, 7, 1),
+          updatedAt: DateTime(2026, 8, 1),
+        );
+        transport.remoteRecords.add(
+          remotePlan(
+            createdAt: '2026-07-01T00:00:00.000',
+            updatedAt: '2026-07-15T00:00:00.000',
+          ),
+        );
+
+        final result = await service.pullRemoteChanges();
+        expect(result.failed, 0);
+        final plan = await localPlan();
+        expect(plan.installmentValue, 1000);
+        expect(plan.updatedAt, DateTime(2026, 8, 1));
+      },
+    );
+
+    test('edição remota mais nova é aplicada e grava o updatedAt', () async {
+      await seedLocalPlan(
+        createdAt: DateTime(2026, 7, 1),
+        updatedAt: DateTime(2026, 7, 10),
+      );
+      transport.remoteRecords.add(
+        remotePlan(
+          createdAt: '2026-07-01T00:00:00.000',
+          updatedAt: '2026-07-20T00:00:00.000',
+        ),
+      );
+
+      await service.pullRemoteChanges();
+      final plan = await localPlan();
+      expect(plan.installmentValue, 2000);
+      expect(plan.updatedAt, DateTime(2026, 7, 20));
+    });
+
+    test('payload antigo (updated_at = created_at) ainda vale para plano '
+        'local nunca editado', () async {
+      await seedLocalPlan(
+        createdAt: DateTime(2026, 7, 1),
+        updatedAt: DateTime(2026, 7, 1),
+      );
+      transport.remoteRecords.add(
+        remotePlan(
+          createdAt: '2026-07-01T00:00:00.000',
+          updatedAt: '2026-07-01T00:00:00.000',
+        ),
+      );
+
+      await service.pullRemoteChanges();
+      expect((await localPlan()).installmentValue, 2000);
+    });
+  });
+
   group('versão de schema', () {
     test(
       'registro de versão mais nova é adiado, não aplicado, e marca updateRequired',

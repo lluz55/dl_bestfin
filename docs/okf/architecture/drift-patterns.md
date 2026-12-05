@@ -78,8 +78,11 @@ MigrationStrategy get migration => MigrationStrategy(
 
 ## Schema atual
 
-`schemaVersion` = **26**. A v26 criou `categorization_rules` (+ índice) e a
-coluna `transactions.externalId` (+ índice) — ver
+`schemaVersion` = **27**. A v27 acrescentou `installment_plans.updatedAt`
+(tabela recriada via `TableMigration`, porque o SQLite não aceita `ADD COLUMN`
+com default não-constante; planos antigos herdam o `createdAt`) — base do
+last-write-wins do sync de parcelamentos. A v26 criou `categorization_rules`
+(+ índice) e a coluna `transactions.externalId` (+ índice) — ver
 [Regras de Categorização](../features/categorization-rules.md) e
 [Importação OFX/CSV](../features/bank-import.md). Cada versão é um bloco
 `if (from < N)` em `onUpgrade`, em `app_database.dart`.

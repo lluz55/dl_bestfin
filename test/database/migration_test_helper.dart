@@ -22,6 +22,7 @@ const Map<int, List<String>> kSchemaDowngrades = {
     'DROP TABLE categorization_rules',
     'ALTER TABLE transactions DROP COLUMN external_id',
   ],
+  27: ['ALTER TABLE installment_plans DROP COLUMN updated_at'],
 };
 
 /// Banco SQLite em arquivo temporário para testes de migração Drift.

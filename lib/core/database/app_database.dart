@@ -126,7 +126,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(QueryExecutor e) : super(e);
 
   @override
-  int get schemaVersion => 26;
+  int get schemaVersion => 27;
 
   @override
   MigrationStrategy get migration {
@@ -369,6 +369,22 @@ class AppDatabase extends _$AppDatabase {
           // usado na deduplicação de reimportações (task 87).
           await m.addColumn(transactions, transactions.externalId);
           await m.createIndex(transactionsExternalIdx);
+        }
+        if (from < 27) {
+          // installment_plans.updatedAt (task 88): base do last-write-wins do
+          // sync, que antes comparava com createdAt. O SQLite não aceita
+          // ADD COLUMN com default não-constante (o currentDateAndTime da
+          // coluna), então a tabela é recriada e os planos existentes herdam
+          // o createdAt como última edição.
+          await m.alterTable(
+            TableMigration(
+              installmentPlans,
+              newColumns: [installmentPlans.updatedAt],
+              columnTransformer: {
+                installmentPlans.updatedAt: installmentPlans.createdAt,
+              },
+            ),
+          );
         }
       },
       beforeOpen: (details) async {
