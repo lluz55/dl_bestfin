@@ -87,6 +87,9 @@
         # Bibliotecas que o bundle resolve em runtime (autoPatchelf usa
         # buildInputs para achar cada DT_NEEDED). A lista vem do
         # pkgs/bestfin/package.nix do host, que já era usada com o mesmo bundle.
+        # OCR de comprovantes no Linux (task 82): o app chama `tesseract` do PATH.
+        tesseractPor = pkgs.tesseract5.override { enableLanguages = [ "por" "eng" ]; };
+
         bestfinRuntimeDeps = with pkgs; [
           stdenv.cc.cc.lib
           atk
@@ -322,7 +325,7 @@
             mkdir -p $out/lib/bestfin $out/bin
             cp -r build/linux/x64/release/bundle/. $out/lib/bestfin/
             wrapProgram $out/lib/bestfin/bestfin \
-              --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.xdg-utils ]}" \
+              --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.xdg-utils tesseractPor ]}" \
               --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath bestfinRuntimeDeps}:$out/lib/bestfin/lib"
 
             # `bin/bestfin` é um launcher (não symlink): sem sessão gráfica ele
@@ -431,7 +434,7 @@
             # MissingPlatformDirectoryException (app_database.dart:640). O
             # helper app_paths.dart tem fallback para ~/Documents, mas é
             # melhor deixar o XDG resolver quando possível.
-            export PATH="${pkgs.lib.makeBinPath [ pkgs.xdg-utils ]}:$PATH"
+            export PATH="${pkgs.lib.makeBinPath [ pkgs.xdg-utils tesseractPor ]}:$PATH"
             export XDG_DOCUMENTS_DIR="''${XDG_DOCUMENTS_DIR:-$HOME/Documents}"
             mkdir -p "$XDG_DOCUMENTS_DIR"
             # No compositor cosmic-comp (COSMIC desktop), o embedder GTK/Flutter
@@ -512,7 +515,7 @@
           program = "${pkgs.writeShellScriptBin "bestfin-tui" ''
             set -euo pipefail
             ${ensureFreshBundleScript}
-            export PATH="${pkgs.lib.makeBinPath [ pkgs.xdg-utils ]}:$PATH"
+            export PATH="${pkgs.lib.makeBinPath [ pkgs.xdg-utils tesseractPor ]}:$PATH"
             export XDG_DOCUMENTS_DIR="''${XDG_DOCUMENTS_DIR:-$HOME/Documents}"
             mkdir -p "$XDG_DOCUMENTS_DIR"
             # COSMIC (cosmic-session) já exporta GDK_BACKEND=wayland,x11 por
@@ -576,6 +579,7 @@
             libsysprof-capture
             # Diálogos de arquivo do file_picker no Linux (abrir/salvar)
             zenity
+            tesseractPor
             llama-cpp-vulkan
             # Rust (required by rust_lib_ndk Flutter plugin)
             cargo

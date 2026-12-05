@@ -6,7 +6,7 @@ import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/core/theme/typography.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
-import 'package:bestfin/core/widgets/loading_indicator.dart';
+import 'package:bestfin/core/widgets/skeleton.dart';
 import 'package:bestfin/core/widgets/amount_display.dart';
 import 'package:bestfin/core/utils/currency_formatter.dart';
 import 'package:bestfin/core/providers/privacy_provider.dart';
@@ -14,6 +14,7 @@ import 'package:bestfin/core/utils/date_formatter.dart';
 import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction_group.dart';
+import 'package:bestfin/features/transactions/presentation/providers/pending_deletion_provider.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transactions_provider.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transaction_form_modal_provider.dart';
 import 'package:bestfin/features/transactions/presentation/screens/transaction_group_screen.dart';
@@ -101,7 +102,7 @@ class _TransactionsListScreenState
           count == 1 ? 'Excluir transação?' : 'Excluir $count transações?',
         ),
         content: const Text(
-          'Esta ação não pode ser desfeita. Os saldos serão recalculados.',
+          'Os saldos serão recalculados. Você poderá desfazer logo em seguida.',
         ),
         actions: [
           TextButton(
@@ -116,18 +117,13 @@ class _TransactionsListScreenState
       ),
     );
 
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
 
-    await ref.read(deleteTransactionsProvider).call(ids);
-    if (!mounted) return;
+    // Exclusão adiada com "Desfazer": os itens somem da lista agora e só são
+    // apagados do banco quando o SnackBar fecha (ou pelo temporizador do
+    // provider, se esta tela for descartada antes).
+    deleteTransactionsWithUndo(context, ref, ids);
     _exitSelection();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          count == 1 ? 'Transação excluída.' : '$count transações excluídas.',
-        ),
-      ),
-    );
   }
 
   @override
@@ -136,7 +132,8 @@ class _TransactionsListScreenState
     final tt = context.textTheme;
     final colors = context.customColors;
     ref.watch(valuesHiddenProvider);
-    final groupedDataAsync = ref.watch(groupedTransactionsProvider);
+    // Agrupamento já sem as transações com exclusão pendente ("Desfazer").
+    final groupedDataAsync = ref.watch(visibleGroupedTransactionsProvider);
     final filters = ref.watch(transactionFiltersProvider);
 
     // Ids de todas as transações visíveis (membros de grupos incluídos) —
@@ -176,6 +173,11 @@ class _TransactionsListScreenState
               child: RefreshIndicator(
                 onRefresh: () async {
                   ref.invalidate(filteredTransactionsProvider);
+                  // Mantém o indicador até a lista recarregar de fato; uma
+                  // falha aqui já aparece no estado de erro da própria lista.
+                  try {
+                    await ref.read(filteredTransactionsProvider.future);
+                  } catch (_) {}
                 },
                 child: groupedDataAsync.when(
                   data: (groupedData) {
@@ -320,6 +322,7 @@ class _TransactionsListScreenState
                                   context,
                                   ref,
                                   tx,
+                                  allowUndo: true,
                                 ),
                                 onMarkAsPaid: tx.isPending
                                     ? () => ref.read(
@@ -371,7 +374,10 @@ class _TransactionsListScreenState
                       ],
                     );
                   },
-                  loading: () => const Center(child: AppLoadingIndicator()),
+                  loading: () => const SkeletonList(
+                    showHeaderCard: true,
+                    semanticsLabel: 'Carregando transações',
+                  ),
                   error: (err, stack) => Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),

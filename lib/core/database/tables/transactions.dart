@@ -13,6 +13,7 @@ import 'invoices.dart';
 @TableIndex(name: 'transactions_entity_idx', columns: {#entityId})
 @TableIndex(name: 'transactions_goal_idx', columns: {#goalId})
 @TableIndex(name: 'transactions_group_idx', columns: {#groupId})
+@TableIndex(name: 'transactions_external_idx', columns: {#externalId})
 @DataClassName('Transaction')
 class Transactions extends Table {
   TextColumn get id => text()();
@@ -41,6 +42,12 @@ class Transactions extends Table {
   // único bloco: compartilham este id e são exibidos como uma transação só,
   // revelando o valor total. null = lançamento avulso.
   TextColumn get groupId => text().nullable()();
+  // Identificador externo da importação de extrato (OFX/CSV), já com o
+  // destino (conta/cartão) embutido: `ofx:<destino>:<FITID>` quando o banco
+  // fornece um id, senão `hash:<sha256>` de (destino, data, valor, descrição
+  // normalizada). Usado para deduplicar reimportações. null = lançamento
+  // que não veio de extrato.
+  TextColumn get externalId => text().nullable()();
   TextColumn get creditCardId => text().nullable().references(
     CreditCards,
     #id,

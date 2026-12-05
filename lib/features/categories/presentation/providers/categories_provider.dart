@@ -24,7 +24,12 @@ final categoriesByTypeProvider =
           .watchCategoriesTreeByType(type);
     });
 
-final allFlatCategoriesProvider = Provider<List<CategoryModel>>((ref) {
+/// Todas as categorias (raízes e subcategorias) indexadas por id — lookup
+/// O(1) para widgets de lista, que devem observar só a própria categoria via
+/// `ref.watch(allFlatCategoriesByIdProvider.select((m) => m[id]...))`.
+final allFlatCategoriesByIdProvider = Provider<Map<String, CategoryModel>>((
+  ref,
+) {
   final tree = ref.watch(categoriesTreeProvider).value ?? [];
   // Deduplicate by ID — a subcategory can appear under multiple parents
   final Map<String, CategoryModel> byId = {};
@@ -38,7 +43,11 @@ final allFlatCategoriesProvider = Provider<List<CategoryModel>>((ref) {
   for (final root in tree) {
     visit(root);
   }
-  return byId.values.toList();
+  return byId;
+});
+
+final allFlatCategoriesProvider = Provider<List<CategoryModel>>((ref) {
+  return ref.watch(allFlatCategoriesByIdProvider).values.toList();
 });
 
 final createCategoryProvider = Provider<CreateCategory>((ref) {

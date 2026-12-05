@@ -18,6 +18,11 @@ class EntitiesDao extends DatabaseAccessor<AppDatabase>
         .watch();
   }
 
+  /// Leitura única de todas as entidades — usada pela resolução de
+  /// favorecidos parecidos (criar lançamento e importação de comprovantes),
+  /// que não precisa de stream.
+  Future<List<Entity>> getAllEntities() => select(entities).get();
+
   Future<Entity> getEntityById(String id) {
     return (select(entities)..where((t) => t.id.equals(id))).getSingle();
   }

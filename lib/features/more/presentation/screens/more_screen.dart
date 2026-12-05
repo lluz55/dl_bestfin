@@ -23,6 +23,8 @@ import 'package:bestfin/features/investments/presentation/screens/portfolio_scre
 import 'package:bestfin/features/onboarding/presentation/providers/tutorial_provider.dart';
 import 'package:bestfin/features/transactions/presentation/screens/review_queue_screen.dart';
 import 'package:bestfin/features/pdf_import/presentation/screens/pdf_import_screen.dart';
+import 'package:bestfin/features/bank_import/presentation/screens/bank_import_screen.dart';
+import 'package:bestfin/features/categorization_rules/presentation/screens/categorization_rules_screen.dart';
 import 'package:bestfin/features/recurring/presentation/screens/recurring_list_screen.dart';
 import 'package:bestfin/features/settings/presentation/screens/settings_screen.dart';
 import 'package:bestfin/features/sync/presentation/providers/sync_provider.dart';
@@ -190,6 +192,24 @@ class MoreScreen extends ConsumerWidget {
             label: 'Importar PDF',
             route: '/pdf-import',
             buildScreen: () => const PdfImportScreen(),
+          ),
+          _MoreItem(
+            icon: Icons.upload_file_rounded,
+            label: 'Importar extrato (OFX/CSV)',
+            route: '/bank-import',
+            buildScreen: () => const BankImportScreen(),
+          ),
+          _MoreItem(
+            icon: Icons.rule_rounded,
+            label: 'Regras de categorização',
+            route: '/categorization-rules',
+            buildScreen: () => const CategorizationRulesScreen(),
+          ),
+          _MoreItem(
+            icon: Icons.search_rounded,
+            label: 'Buscar',
+            subtitle: 'Transações, contas, categorias e telas (Ctrl+K)',
+            onTap: () => context.push('/search'),
           ),
         ],
       ),

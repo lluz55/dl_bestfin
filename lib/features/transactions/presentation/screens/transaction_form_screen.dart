@@ -25,7 +25,12 @@ import 'package:bestfin/features/transactions/presentation/widgets/transaction_t
 import 'package:bestfin/features/installments/presentation/providers/installments_provider.dart';
 import 'package:bestfin/features/installments/presentation/screens/installment_wizard_screen.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transactions_provider.dart';
+import 'package:bestfin/features/categorization_rules/domain/usecases/apply_categorization_rules.dart';
+import 'package:bestfin/features/categorization_rules/presentation/providers/categorization_rules_provider.dart';
+import 'package:bestfin/features/categorization_rules/presentation/widgets/rule_form_sheet.dart';
+import 'package:bestfin/features/transactions/presentation/providers/possible_duplicates_provider.dart';
 import 'package:bestfin/features/transactions/presentation/widgets/delete_transaction_sheet.dart';
+import 'package:bestfin/features/transactions/presentation/widgets/possible_duplicate_dialog.dart';
 import 'package:bestfin/features/gamification/presentation/providers/gamification_providers.dart';
 import 'package:bestfin/features/goals/presentation/providers/goals_provider.dart';
 import 'package:bestfin/features/categories/presentation/providers/categories_provider.dart';
@@ -97,6 +102,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
 
   // Recurring state
   RecurringFrequency? _recurringFrequency;
+  int _recurringInterval = 1;
   DateTime? _recurringStartDate;
   DateTime? _recurringEndDate;
   bool _recurringAutoConfirm = false;
@@ -140,7 +146,39 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         : colors.expense;
   }
 
-  void _onDescriptionChanged() => setState(() {});
+  void _onDescriptionChanged() {
+    _applyUserCategorizationRule();
+    setState(() {});
+  }
+
+  /// Regras de categorização do usuário (task 86): num lançamento novo e
+  /// ainda sem categoria, a primeira regra que casa com a descrição (ou com o
+  /// favorecido) preenche a categoria. Nunca sobrescreve uma escolha já feita
+  /// nem mexe em edição/divisão. Não chama setState — quem chama decide.
+  void _applyUserCategorizationRule({String? entityName}) {
+    if (_isEditing || _categoryId != null) return;
+    if (_type == TransactionType.transfer || _splits.isNotEmpty) return;
+    final rules = ref.read(activeCategorizationRulesProvider);
+    if (rules.isEmpty) return;
+    final categories = ref.read(allFlatCategoriesProvider);
+    final match = applyRules(
+      rules,
+      description: _descriptionController.text,
+      entityName: entityName,
+      type: _type.name,
+      allowedCategoryIds: {
+        for (final c in categories)
+          if (c.type == _type.name && !c.isArchived) c.id,
+      },
+    );
+    if (match == null) return;
+    final cat = categories.where((c) => c.id == match.categoryId).firstOrNull;
+    if (cat == null) return;
+    _categoryId = cat.id;
+    _categoryName = cat.displayName;
+    _categoryColor = cat.color;
+    _categoryIcon = cat.icon;
+  }
 
   @override
   void initState() {
@@ -182,6 +220,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     // Só datas futuras nascem pendentes/agendadas automaticamente; hoje e
     // datas passadas nascem confirmadas. Edição preserva o valor existente.
     _isPending = tx?.isPending ?? draft?.isPending ?? false;
+
+    // Sugestão de recorrência descoberta: o formulário já abre com o
+    // assistente preenchido (frequência, intervalo e próxima data).
+    _recurringFrequency = draft?.recurringFrequency;
+    _recurringInterval = draft?.recurringInterval ?? 1;
+    _recurringStartDate = draft?.recurringStartDate;
 
     // Rascunho carrega só o id da categoria; resolve nome/cor/ícone p/ exibição.
     if (_categoryId != null && _categoryName == null) {
@@ -349,6 +393,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   void _clearRecurring() {
     setState(() {
       _recurringFrequency = null;
+      _recurringInterval = 1;
       _recurringStartDate = null;
       _recurringEndDate = null;
       _recurringAutoConfirm = false;
@@ -356,6 +401,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   }
 
   Future<void> _openRecurringForm() async {
+    final previousFrequency = _recurringFrequency;
     final result = await showAdaptiveModal<RecurringWizardResult>(
       context: context,
       builder: (context) => RecurringWizardSheet(
@@ -369,6 +415,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
 
     if (result != null && mounted) {
       setState(() {
+        // O intervalo herdado da sugestão (bimestral/trimestral) só continua
+        // válido se o usuário mantiver a mesma frequência.
+        if (previousFrequency != null &&
+            previousFrequency != result.frequency) {
+          _recurringInterval = 1;
+        }
         _recurringFrequency = result.frequency;
         _recurringStartDate = result.startDate;
         _recurringEndDate = result.endDate;
@@ -435,6 +487,30 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         );
       }
     }
+  }
+
+  /// Aviso não bloqueante de possível duplicata para um lançamento novo.
+  ///
+  /// Devolve `true` para seguir com o salvamento (sem duplicata ou com o aviso
+  /// aceito) e `false` quando o usuário cancela. Não altera dados.
+  Future<bool> _confirmPossibleDuplicate(String description) async {
+    final accountId = _accountId;
+    if (accountId == null) return true;
+
+    final candidate = duplicateCandidate(
+      date: _date,
+      description: description,
+      type: _type,
+      amountInCents: _amountInCents,
+      accountId: accountId,
+      entityId: _type == TransactionType.transfer ? null : _entityId,
+      categoryId: _categoryId,
+    );
+    final duplicate = ref
+        .read(possibleDuplicatesLookupProvider)
+        .first(candidate);
+    if (duplicate == null || !mounted) return true;
+    return confirmPossibleDuplicate(context, duplicate);
   }
 
   Future<void> _save() async {
@@ -632,7 +708,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         await ref.read(createRecurringRuleProvider)(
           baseTransactionId: baseTransactionId,
           frequency: _recurringFrequency!,
-          interval: 1,
+          interval: _recurringInterval,
           startDate: _recurringStartDate ?? _date,
           endDate: _recurringEndDate,
           autoConfirm: _type == TransactionType.transfer
@@ -661,6 +737,21 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         }
         return;
       }
+    }
+
+    // Aviso não bloqueante de duplicata: só para lançamento novo e avulso
+    // (parcelamentos e recorrências já retornaram acima; edição e duplicação
+    // explícita não devem alertar).
+    if (!_isEditing && !_isCloningState) {
+      // Nada foi gravado ainda: o botão não deve ficar em estado de
+      // carregamento enquanto o usuário decide no diálogo. Sem isso, o spinner
+      // continua animando atrás do aviso (e trava para sempre se o usuário
+      // cancelar, pois `_saving` nunca voltaria a `false`).
+      setState(() => _saving = false);
+      final proceed = await _confirmPossibleDuplicate(description);
+      if (!mounted) return;
+      if (!proceed) return;
+      setState(() => _saving = true);
     }
 
     try {
@@ -775,6 +866,19 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   : (_isCloningState ? 'Duplicar Transação' : 'Nova Transação'),
               actions: [
                 if (_isEditing) ...[
+                  if (_type != TransactionType.transfer)
+                    IconButton(
+                      icon: const Icon(Icons.rule_rounded),
+                      tooltip: 'Criar regra a partir desta transação',
+                      onPressed: () => showRuleFormSheet(
+                        context,
+                        prefill: RuleFormPrefill(
+                          pattern: _descriptionController.text.trim(),
+                          transactionType: _type.name,
+                          categoryId: _categoryId,
+                        ),
+                      ),
+                    ),
                   IconButton(
                     icon: const Icon(Icons.delete_outline_rounded),
                     tooltip: 'Excluir transação',
@@ -1197,7 +1301,10 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           entityType: _type == TransactionType.income ? 'payer' : 'payee',
           label: _type == TransactionType.income ? 'Recebido de *' : 'Pago a *',
           onEntitySelected: (entity) {
-            setState(() => _entityId = entity?.id);
+            setState(() {
+              _entityId = entity?.id;
+              _applyUserCategorizationRule(entityName: entity?.name);
+            });
           },
           focusNode: _entityFocusNode,
           onFieldSubmitted: (_) {
@@ -1341,7 +1448,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   ? FilledButton.icon(
                       onPressed: _clearRecurring,
                       icon: const Icon(Icons.close),
-                      label: Text(_recurringFrequency!.label),
+                      label: Text(
+                        _recurringInterval > 1
+                            ? '${_recurringFrequency!.label} '
+                                  '(${_recurringInterval}x)'
+                            : _recurringFrequency!.label,
+                      ),
                     )
                   : OutlinedButton.icon(
                       onPressed: _openRecurringForm,

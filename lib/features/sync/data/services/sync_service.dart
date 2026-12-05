@@ -254,6 +254,8 @@ class SyncService {
               await _mergeInvestmentFromRemote(row);
             case 'budget':
               await _mergeBudgetFromRemote(row);
+            case 'categorization_rule':
+              await _mergeCategorizationRuleFromRemote(row);
             default:
               continue;
           }
@@ -701,6 +703,7 @@ class SyncService {
           'installment_number': tx.installmentNumber,
           'recurring_rule_id': tx.recurringRuleId,
           'group_id': tx.groupId,
+          'external_id': tx.externalId,
           'credit_card_id': tx.creditCardId,
           'raw_amount': tx.rawAmount,
           'invoice_id': tx.invoiceId,
@@ -732,6 +735,30 @@ class SyncService {
                 },
               )
               .toList(),
+        },
+      );
+    }
+
+    final categorizationRules = await _db
+        .select(_db.categorizationRules)
+        .get();
+    for (final rule in categorizationRules) {
+      await enqueue(
+        operation: 'update',
+        entityType: 'categorization_rule',
+        entityId: rule.id,
+        payload: {
+          'id': rule.id,
+          'pattern': rule.pattern,
+          'match_type': rule.matchType,
+          'target_field': rule.targetField,
+          'transaction_type': rule.transactionType,
+          'category_id': rule.categoryId,
+          'entity_id': rule.entityId,
+          'priority': rule.priority,
+          'is_active': rule.isActive,
+          'created_at': rule.createdAt.toIso8601String(),
+          'updated_at': rule.updatedAt.toIso8601String(),
         },
       );
     }
@@ -810,6 +837,10 @@ class SyncService {
             installmentNumber: Value(row['installment_number'] as int?),
             recurringRuleId: Value(row['recurring_rule_id'] as String?),
             groupId: Value(row['group_id'] as String?),
+            // Ausente em payloads de versões antigas: mantém o valor local.
+            externalId: row.containsKey('external_id')
+                ? Value(row['external_id'] as String?)
+                : const Value.absent(),
             creditCardId: Value(creditCardId),
             rawAmount: Value(row['raw_amount'] as int?),
             invoiceId: Value(invoiceId),
@@ -1331,6 +1362,65 @@ class SyncService {
         );
   }
 
+  /// Regra de categorização do usuário. A categoria é obrigatória (FK com
+  /// cascade): se ainda não existe neste aparelho, a regra é ignorada — ela
+  /// volta a ser aplicada quando for republicada. O favorecido é opcional e
+  /// degrada para null.
+  Future<void> _mergeCategorizationRuleFromRemote(
+    Map<String, dynamic> row,
+  ) async {
+    final id = row['id'] as String?;
+    if (id == null) return;
+
+    final local = await (_db.select(
+      _db.categorizationRules,
+    )..where((r) => r.id.equals(id))).getSingleOrNull();
+
+    final remoteUpdatedAt = DateTime.tryParse(
+      row['updated_at'] as String? ?? '',
+    );
+    if (local != null && remoteUpdatedAt != null) {
+      if (local.updatedAt.isAfter(remoteUpdatedAt)) return;
+    }
+
+    final isDeleted = row['is_deleted'] as bool? ?? false;
+    if (isDeleted) {
+      await (_db.delete(
+        _db.categorizationRules,
+      )..where((r) => r.id.equals(id))).go();
+      return;
+    }
+
+    final pattern = (row['pattern'] as String? ?? '').trim();
+    final categoryId = await _fkOrNull(
+      'categories',
+      row['category_id'] as String?,
+    );
+    if (pattern.isEmpty || pattern.length > 255 || categoryId == null) return;
+    final entityId = await _fkOrNull('entities', row['entity_id'] as String?);
+
+    await _db
+        .into(_db.categorizationRules)
+        .insertOnConflictUpdate(
+          CategorizationRulesCompanion(
+            id: Value(id),
+            pattern: Value(pattern),
+            matchType: Value(row['match_type'] as String? ?? 'contains'),
+            targetField: Value(row['target_field'] as String? ?? 'description'),
+            transactionType: Value(row['transaction_type'] as String?),
+            categoryId: Value(categoryId),
+            entityId: Value(entityId),
+            priority: Value(row['priority'] as int? ?? 0),
+            isActive: Value(row['is_active'] as bool? ?? true),
+            updatedAt: Value(remoteUpdatedAt ?? DateTime.now()),
+            createdAt: Value(
+              DateTime.tryParse(row['created_at'] as String? ?? '') ??
+                  DateTime.now(),
+            ),
+          ),
+        );
+  }
+
   Future<void> _mergeFinancingFromRemote(Map<String, dynamic> row) async {
     final id = row['id'] as String?;
     if (id == null) return;
@@ -1547,6 +1637,7 @@ class SyncService {
       case 'financing':
       case 'investment':
       case 'budget':
+      case 'categorization_rule':
         return true;
       default:
         return false;

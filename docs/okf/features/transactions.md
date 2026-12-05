@@ -18,6 +18,7 @@ Permite ao usuário registrar, editar, excluir e visualizar transações finance
 | `presentation/screens/transaction_form_screen.dart` | Formulário multi-passo (wizard) |
 | `presentation/screens/bulk_transaction_screen.dart` | Inserção em massa **e edição de bloco**: cabeçalho compartilhado + tabela de linhas, salvamento tudo-ou-nada, opção de agrupar. Param `initialGroup` abre em modo de edição. Reusa os mesmos widgets do formulário individual (autocomplete de descrição, `AmountKeypadSheet`, `DateTimeButton`). Abre via `showBulkTransactionModal` no mesmo padrão modal do formulário (sheet limitado a 65% no mobile / painel no desktop); rota `/transaction/bulk-new` é fallback full-screen |
 | `presentation/screens/transaction_group_screen.dart` | Loader do bloco agrupado: carrega os membros e abre a `BulkTransactionScreen` em modo de edição |
+| `presentation/screens/transaction_edit_loader_screen.dart` | Loader de edição por id: `/transaction/edit?id=...` carrega a transação via `getTransactionById` quando a rota não recebe `extra` (estado "não encontrada" com atalho para a lista) |
 
 ## Widgets Notáveis
 
@@ -25,11 +26,11 @@ Permite ao usuário registrar, editar, excluir e visualizar transações finance
 |---|---|
 | `presentation/widgets/amount_input.dart` | Campo de valor monetário + `AmountKeypadSheet` (keypad modal compartilhado, cap de 12 dígitos) |
 | `presentation/widgets/date_time_button.dart` | Botão "Data e Hora" em formato de card, compartilhado entre formulário e inserção em massa |
-| `presentation/widgets/transaction_tile.dart` | Item da lista com swipe actions **e** menu ⋮ (marcar como pago quando pendente / duplicar / excluir) como alternativa ao gesto. Ícone de status só para não confirmadas (alerta = pendente vencida, relógio = agendada); confirmada é o estado neutro, sem ícone — inclusive sem check fixo na linha |
+| `presentation/widgets/transaction_tile.dart` | Item da lista com swipe actions **e** menu ⋮ (marcar como pago quando pendente / duplicar / excluir) como alternativa ao gesto. Ícone de status só para não confirmadas (alerta = pendente vencida, relógio = agendada); confirmada é o estado neutro, sem ícone — inclusive sem check fixo na linha. **No máximo um selo** sobre o ícone de 44px (20px, ícone de 13px, canto superior direito), escolhido por prioridade *atrasada > agendada > cartão > recorrente > vale*; os demais atributos viram ícones de 12px com tooltip no fim da linha de subtítulo. Conta e categoria são lidas por `select` em `activeAccountsByIdProvider` / `allFlatCategoriesByIdProvider` (o tile só reconstrói se a conta/categoria dele mudar). O conteúdo tem um único rótulo semântico (tipo, título, valor ou "valor oculto", data, entidade, categoria, atributos) |
 | `presentation/widgets/transaction_filters.dart` | Filtros por período, tipo, categoria |
-| `presentation/widgets/delete_transaction_sheet.dart` | Sheet de exclusão com opções (só esta / todas recorrentes) |
+| `presentation/widgets/delete_transaction_sheet.dart` | Sheet de exclusão com opções (só esta / todas recorrentes). `deleteTransactionsWithUndo` + `showDeleteTransactionSheet(allowUndo: true)`: exclusão **adiada** com SnackBar "Desfazer" para transação comum e exclusão em massa (parcelas/recorrências seguem o fluxo imediato) |
 | `presentation/widgets/description_autocomplete.dart` | Autocomplete de descrição por histórico |
-| `presentation/widgets/grouped_transaction_tile.dart` | Tile de bloco agrupado: mostra só o total, com selo de destaque |
+| `presentation/widgets/grouped_transaction_tile.dart` | Tile de bloco agrupado: mostra só o total, com selo de destaque. Mesmos tokens de forma/tipografia e mesmo padrão de rótulo semântico único do `TransactionTile` |
 
 ## Providers
 
@@ -45,6 +46,8 @@ Permite ao usuário registrar, editar, excluir e visualizar transações finance
 | `suggestedTransactionsProvider` | idem — stream de transações com `isConfirmed == false` |
 | `confirmSuggestionProvider` | idem — marca `isConfirmed = true` |
 | `discardSuggestionProvider` | idem — descarta (delega para `deleteTransactionProvider`) |
+| `pendingTransactionDeletionProvider` | `presentation/providers/pending_deletion_provider.dart` — ids com exclusão agendada ("Desfazer"): o banco só é tocado quando o prazo termina (SnackBar fechado, temporizador de segurança ou app indo para segundo plano) |
+| `visibleGroupedTransactionsProvider` | idem — `groupedTransactionsProvider` sem os ids pendentes; é o que a lista exibe |
 
 ## Use Cases
 

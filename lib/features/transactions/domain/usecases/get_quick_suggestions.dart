@@ -3,10 +3,7 @@ import 'dart:math' as math;
 import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/features/transactions/domain/models/quick_suggestion.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction.dart';
-
-/// Meia-vida (em dias) do decaimento de recência: uma ocorrência de 30 dias
-/// atrás vale metade de uma de hoje.
-const double _recencyHalfLifeDays = 30.0;
+import 'package:bestfin/features/transactions/domain/usecases/predict_category.dart';
 
 /// Quantas transações recentes alimentam o ranqueamento.
 const int _historyWindow = 180;
@@ -43,7 +40,7 @@ List<QuickSuggestion> rankQuickSuggestions(
     final key = _groupKey(tx);
     if (key == null) continue;
     final ageDays = math.max(0, now.difference(tx.date).inDays);
-    final weight = math.pow(0.5, ageDays / _recencyHalfLifeDays).toDouble();
+    final weight = math.pow(0.5, ageDays / recencyHalfLifeDays).toDouble();
     (groups[key] ??= _Group(tx)).add(tx, weight);
   }
 

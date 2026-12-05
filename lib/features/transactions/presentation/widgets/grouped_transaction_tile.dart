@@ -31,6 +31,20 @@ class GroupedTransactionTile extends StatelessWidget {
   final bool selectionMode;
   final bool selected;
 
+  String _semanticLabel(String amountText) {
+    final typeLabel = switch (group.type) {
+      TransactionType.income => 'Receita',
+      TransactionType.transfer => 'Transferência',
+      _ => 'Despesa',
+    };
+    return [
+      'Lançamento agrupado, $typeLabel: ${group.title}',
+      CurrencyFormatter.valuesHidden ? 'valor oculto' : 'total $amountText',
+      DateFormatter.formatRelativeDate(group.date),
+      '${group.count} itens',
+    ].join(', ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = context.colorScheme;
@@ -50,6 +64,8 @@ class GroupedTransactionTile extends StatelessWidget {
         : isTransfer
         ? ''
         : '-';
+
+    final amountText = '$sign${CurrencyFormatter.formatCents(group.total)}';
 
     return Card(
       elevation: 0,
@@ -75,67 +91,89 @@ class GroupedTransactionTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
               ],
-              // Ícone de pilha indica agregação de vários lançamentos.
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: amountColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(Icons.layers_rounded, color: amountColor, size: 22),
-              ),
-              const SizedBox(width: 12),
+              // Um único rótulo semântico para o bloco, como no
+              // TransactionTile (tipo, título, total, data e nº de itens).
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            group.title,
-                            style: tt.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: cs.onSurface,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                child: Semantics(
+                  label: _semanticLabel(amountText),
+                  selected: selectionMode ? selected : null,
+                  excludeSemantics: true,
+                  child: Row(
+                    children: [
+                      // Ícone de pilha indica agregação de vários lançamentos.
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: amountColor.withValues(alpha: 0.12),
+                          borderRadius: shapes.transactionTile,
                         ),
-                        const SizedBox(width: 6),
-                        _GroupBadge(color: amountColor, count: group.count),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      DateFormatter.formatRelativeDate(group.date),
-                      style: AppTypography.monospace.copyWith(
-                        fontSize: 10,
-                        color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+                        child: Icon(
+                          Icons.layers_rounded,
+                          color: amountColor,
+                          size: 22,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    group.title,
+                                    style: tt.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: cs.onSurface,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                _GroupBadge(
+                                  color: amountColor,
+                                  count: group.count,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              DateFormatter.formatRelativeDate(group.date),
+                              style: AppTypography.monospace.copyWith(
+                                fontSize: tt.labelSmall?.fontSize,
+                                color: cs.onSurfaceVariant.withValues(
+                                  alpha: 0.7,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            amountText,
+                            style: tt.titleSmall?.copyWith(
+                              color: amountColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            'total',
+                            style: tt.labelSmall?.copyWith(
+                              color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '$sign${CurrencyFormatter.formatCents(group.total)}',
-                    style: tt.titleSmall?.copyWith(
-                      color: amountColor,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    'total',
-                    style: tt.labelSmall?.copyWith(
-                      color: cs.onSurfaceVariant.withValues(alpha: 0.7),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
@@ -157,7 +195,7 @@ class _GroupBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: context.shapes.chip,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -166,9 +204,9 @@ class _GroupBadge extends StatelessWidget {
           const SizedBox(width: 3),
           Text(
             '$count itens',
-            style: TextStyle(
-              fontSize: 10,
+            style: context.textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.w700,
+              letterSpacing: 0,
               color: color,
             ),
           ),

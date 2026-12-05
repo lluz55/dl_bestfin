@@ -3,6 +3,16 @@
 ## Unreleased
 
 ### Adicionado
+- Busca de transações por texto (descrição, notas, favorecido, categoria e valor; sem diferenciar caixa nem acento) na barra de filtros, último filtro lembrado entre sessões, filtros salvos nomeados e busca global (`/search`, Ctrl+K no desktop) por transações, contas, cartões, categorias e telas (tarefa 85).
+- Regras de categorização do usuário ("descrição contém X → categoria Y"), com prioridade, teste e aplicação às transações existentes; têm precedência sobre a sugestão estatística no lançamento rápido, no formulário e nas importações, e são sincronizadas entre dispositivos (tarefa 86).
+- Importação de extrato bancário OFX e CSV com mapeamento de colunas, revisão obrigatória e deduplicação por identificador do banco ou hash, com "provável duplicata" sinalizada (tarefa 87). Entrada em Mais › Automação.
+- Desfazer exclusão de transações nas listas (exclusão em massa e simples), detalhes técnicos copiáveis no erro do dashboard e rota de edição por id (`/transaction/edit?id=...`) (tarefa 84).
+- Importação de comprovantes por foto, captura de tela e PDF escaneado (tarefa 82): OCR **no dispositivo** (Google ML Kit, modelo latino empacotado; só Android), extrator genérico de comprovante (valor, data, tipo, favorecido, instituição e ID Pix) independente de banco, revisão obrigatória com edição de valor/data/tipo, destaque "Confira" nos campos de baixa confiança, aviso de duplicata por identificador do comprovante e conta obrigatória (nunca criada automaticamente a partir de OCR). Compartilhar imagem ou PDF de outro app abre direto o fluxo de importação. Nenhuma permissão nova no Android.
+- Categoria sugerida pelas palavras da descrição (Naive Bayes sobre o seu próprio histórico), sinal intermediário no Lançamento Rápido e no `bestfin add`; `bestfin debug category-backtest` mede acerto e cobertura no banco local (só agregados).
+- Favorecidos parecidos: ao criar um favorecido quase igual a um existente, o app oferece o já cadastrado.
+- Sugestões de recorrência descobertas do histórico (banner na lista de recorrências, "transformar em regra" com confirmação, dispensa persistida) e aviso não bloqueante de possível duplicata ao salvar um lançamento.
+- Card de insight do dashboard com até 3 insights por template (gasto fora do padrão, orçamento, recorrências, resumo do período), com modo privacidade; sem insights, volta às dicas de gamificação.
+
 - TUI: campos de data e valor com máscara reativa — data `dd/mm/aaaa` preenchida conforme digita (6 dígitos lidos como `20aa`, 4 completam o ano atual, Enter vazio mantém a data inicial ou hoje, placeholder com a data de hoje) e valor `0,00` preenchido da direita para a esquerda com separador de milhar (`123456` → `1.234,56`), continuando do valor existente ao editar; nos dois, só dígitos, cursor fixo no fim e zero recusado (exceto campo intocado com valor inicial)
 - syncd: removido `Requires=sops-install-secrets.service` (em host que instala os secrets no initrd, como o n100, essa unit não existe e o start falhava silencioso, deixando a unit `inactive (dead)`); `after` segue e `AssertPathExists` falha explícito se faltar o secret
 - TUI/GUI: `--use-syncd` usa a identidade do daemon que roda na mesma máquina (descobre o `--key-file` pela unit `bestfin-syncd.service`, cai no secret sops-nix e ativa em memória, sem IPC); módulo ganhou `sops.shareWithUsers` (secret `0440` no grupo do serviço)
@@ -24,6 +34,9 @@
 - `nix run .#bestfin`/`.#tui` não abortam mais com exit 141 quando há 2+ arquivos-fonte mais novos que o bundle (`find | head -n1` levava SIGPIPE sob `set -o pipefail`; agora é `find -print -quit`)
 
 ### Alterado
+- Performance e visual (tarefa 84): fontes Inter e Fira Code empacotadas no app (sem download em runtime), tema memoizado, inicialização em paralelo, dashboard com lista lazy e skeletons no carregamento, troca de período sem spinner em tela cheia, tile de transação com um único selo legível sobre o ícone e rótulos de acessibilidade; `mcp_toolkit` só inicializa em debug.
+- Banco: schema v26 (tabela `categorization_rules` e coluna `transactions.externalId`).
+- APK Android: o ML Kit adiciona bibliotecas nativas por arquitetura; o APK universal cresceu ~30 MiB (arm64 por arquitetura: ~58 MiB). Regras de R8 (`proguard-rules.pro`) ignoram os idiomas opcionais do ML Kit não empacotados.
 - Módulo NixOS `services.bestfin-syncd`: a identidade via `sops-nix` passa a ser o **default** — `sopsSecret` (`"nostr/dl-bestfin-syncd"`) declara o secret sozinho, o caminho vem do `path` do secret e `keyFile` (`null` por default) fica para o modo manual. O unit ganha `After=sops-install-secrets.service` sempre, `Requires=` quando a chave vem do sops-nix e `AssertPathExists=` no `[Unit]` (antes estava em `[Service]`, onde o systemd o ignorava e o serviço subia sem chave); com `enable = true` e sem a entrada no `secrets.yaml`, é a ativação do `sops-install-secrets` que falha. O secret documentado antes era `nostr/dl-bestfin` — migre o nome ou aponte `sopsSecret` para ele
 
 ## v1.0.14 (2026-07-12)

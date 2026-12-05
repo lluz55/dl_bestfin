@@ -79,6 +79,11 @@ dependencies:
   timezone: ^0.11.1
   flutter_timezone: ^5.1.0
   url_launcher: ^6.3.2
+  # OCR on-device no Android (fase 0 da task 82). A variante do plugin usa o
+  # artefato `com.google.mlkit:text-recognition` (modelo latino EMPACOTADO no
+  # APK), não a que baixa pelo Play Services. 0.16.0 é a última compatível com
+  # Dart 3.11 / Flutter 3.41 do projeto (0.17+ exige Dart 3.12).
+  google_mlkit_text_recognition: ^0.16.0
 
 dev_dependencies:
   flutter_test:
@@ -110,6 +115,10 @@ flutter:
 
   assets:
     - assets/images/
+    # Fontes Inter e Fira Code empacotadas (o pacote google_fonts as localiza
+    # pelo nome do arquivo) — o app não baixa fontes em runtime. Licenças OFL
+    # na mesma pasta.
+    - assets/google_fonts/
     - CHANGELOG.md
 
   # An image asset can refer to one or more resolution-specific "variants", see

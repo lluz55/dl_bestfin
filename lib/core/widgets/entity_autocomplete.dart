@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
+import 'package:bestfin/core/widgets/entity_similar_prompt.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/database/database_provider.dart';
 import 'package:bestfin/core/database/app_database.dart' as db;
 import 'package:bestfin/core/extensions/context_extensions.dart';
+import 'package:bestfin/core/providers/entity_creation_decider.dart';
+import 'package:bestfin/core/providers/entity_resolution_provider.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/core/utils/adaptive_modal.dart';
 import 'package:drift/drift.dart' as drift;
@@ -116,8 +119,10 @@ class _EntityAutocompleteState extends ConsumerState<EntityAutocomplete> {
         _controller.text = match.name;
       });
     } else {
-      // Nome novo confirmado (Enter/Próximo/perda de foco): abre o seletor de
-      // categoria — categoria do recebedor/pagador é obrigatória ao criar.
+      // Nome novo confirmado (Enter/Próximo/perda de foco): se houver um
+      // favorecido parecido já cadastrado, oferece usá-lo; depois abre o
+      // seletor de categoria — categoria do recebedor/pagador é obrigatória ao
+      // criar.
       await _createNewEntity(text);
     }
   }
@@ -401,13 +406,52 @@ class _EntityAutocompleteState extends ConsumerState<EntityAutocomplete> {
     }
   }
 
+  /// Entidade da lista já lida do banco com o [id] informado, ou `null` se ela
+  /// deixou de existir entre a leitura e a decisão.
+  db.Entity? _entityById(List<db.Entity> entities, String? id) {
+    if (id == null) return null;
+    for (final entity in entities) {
+      if (entity.id == id) return entity;
+    }
+    return null;
+  }
+
   Future<void> _createNewEntityInner(String name) async {
+    final database = ref.read(databaseProvider);
+
+    // Antes de criar, verifica se já existe um favorecido/pagador com nome
+    // parecido (ex.: "MERCADO X LTDA" × "Mercado X"). A regra de decisão fica
+    // fora do build (`decideEntityCreation`); aceitar usa a entidade existente
+    // e recusar — ou fechar o diálogo — segue para a criação normal. Nada é
+    // criado, alterado ou fundido sem ação explícita do usuário.
+    final entities = await database.entitiesDao.getAllEntities();
+    if (!mounted) return;
+
+    final decision = await decideEntityCreation(
+      name: name,
+      type: widget.entityType,
+      entities: entities
+          .map((entity) => entity.toEntityRef())
+          .toList(growable: false),
+      confirmUseExisting: (candidate) =>
+          showSimilarEntityPrompt(context, candidate),
+    );
+    if (!mounted) return;
+
+    final existing = _entityById(entities, decision.existing?.id);
+    if (existing != null) {
+      widget.onEntitySelected(existing);
+      setState(() {
+        _currentEntity = existing;
+        _controller.text = existing.name;
+      });
+      return;
+    }
+
     final categoryId = await _showCategoryPicker();
     if (categoryId == null) return;
 
-    final database = ref.read(databaseProvider);
     final newId = const Uuid().v4();
-
     final newEntity = db.EntitiesCompanion.insert(
       id: newId,
       name: name,

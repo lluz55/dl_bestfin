@@ -1,11 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/core/constants/sentiment_types.dart';
+import 'package:bestfin/features/recurring/domain/models/recurring_rule.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction.dart';
 
 /// Rascunho de uma nova transação começada no "Lançamento Rápido" e levada para
 /// o formulário completo pelo botão "Mais opções", para que nada digitado se
 /// perca no caminho. Carrega só o essencial já preenchido no sheet.
+///
+/// Também transporta os valores iniciais do assistente de recorrência quando o
+/// formulário é aberto a partir de uma sugestão de recorrência descoberta.
 class TransactionDraft {
   final TransactionType type;
   final int amountInCents;
@@ -16,6 +20,9 @@ class TransactionDraft {
   final String? entityId;
   final bool isPending;
   final SentimentType? sentiment;
+  final RecurringFrequency? recurringFrequency;
+  final int recurringInterval;
+  final DateTime? recurringStartDate;
 
   const TransactionDraft({
     required this.type,
@@ -27,6 +34,9 @@ class TransactionDraft {
     this.entityId,
     this.isPending = false,
     this.sentiment,
+    this.recurringFrequency,
+    this.recurringInterval = 1,
+    this.recurringStartDate,
   });
 }
 

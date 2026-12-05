@@ -39,6 +39,7 @@ import 'tables/budgets.dart';
 import 'tables/budget_categories.dart';
 import 'tables/transaction_splits.dart';
 import 'tables/reconciliation_checkpoints.dart';
+import 'tables/categorization_rules.dart';
 
 // DAOs (To be added later)
 import 'daos/accounts_dao.dart';
@@ -59,6 +60,7 @@ import 'daos/streaks_dao.dart';
 import 'daos/badges_dao.dart';
 import 'daos/budgets_dao.dart';
 import 'daos/reconciliation_dao.dart';
+import 'daos/categorization_rules_dao.dart';
 
 part 'app_database.g.dart';
 
@@ -94,6 +96,7 @@ part 'app_database.g.dart';
     TransactionSplits,
     ReconciliationCheckpoints,
     NostrEventLog,
+    CategorizationRules,
   ],
   daos: [
     AccountsDao,
@@ -114,6 +117,7 @@ part 'app_database.g.dart';
     BudgetsDao,
     ReconciliationDao,
     NostrEventLogDao,
+    CategorizationRulesDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -122,7 +126,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(QueryExecutor e) : super(e);
 
   @override
-  int get schemaVersion => 25;
+  int get schemaVersion => 26;
 
   @override
   MigrationStrategy get migration {
@@ -356,6 +360,15 @@ class AppDatabase extends _$AppDatabase {
           // de trojan bancário). A fila de confirmação de recorrências sem
           // auto-confirmação (isConfirmed=false) continua existindo.
           await customStatement('DROP TABLE IF EXISTS notification_patterns');
+        }
+        if (from < 26) {
+          // Regras de categorização do usuário (task 86).
+          await m.createTable(categorizationRules);
+          await m.createIndex(categorizationRulesPriorityIdx);
+          // Identificador externo de importação OFX/CSV (FITID ou hash),
+          // usado na deduplicação de reimportações (task 87).
+          await m.addColumn(transactions, transactions.externalId);
+          await m.createIndex(transactionsExternalIdx);
         }
       },
       beforeOpen: (details) async {

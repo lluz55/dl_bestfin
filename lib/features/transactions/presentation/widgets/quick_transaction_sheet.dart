@@ -19,13 +19,18 @@ import 'package:bestfin/features/categories/domain/models/category.dart';
 import 'package:bestfin/features/categories/presentation/providers/categories_provider.dart';
 import 'package:bestfin/features/gamification/presentation/providers/gamification_providers.dart';
 import 'package:bestfin/features/transactions/domain/models/quick_suggestion.dart';
+import 'package:bestfin/features/transactions/domain/models/transaction.dart';
+import 'package:bestfin/features/transactions/domain/usecases/category_token_model.dart';
 import 'package:bestfin/features/transactions/domain/usecases/predict_category.dart';
 import 'package:bestfin/features/transactions/presentation/providers/quick_suggestions_provider.dart';
+import 'package:bestfin/features/transactions/presentation/providers/possible_duplicates_provider.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transaction_form_modal_provider.dart';
 import 'package:bestfin/core/providers/default_account_provider.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transactions_provider.dart';
+import 'package:bestfin/features/categorization_rules/presentation/providers/categorization_rules_provider.dart';
 import 'package:bestfin/features/transactions/presentation/widgets/amount_input.dart';
 import 'package:bestfin/features/transactions/presentation/widgets/description_autocomplete.dart';
+import 'package:bestfin/features/transactions/presentation/widgets/possible_duplicate_dialog.dart';
 import 'package:bestfin/features/transactions/presentation/widgets/transaction_type_tabs.dart';
 
 /// Bottom sheet de "Lançamento Rápido": cria qualquer transação (despesa,
@@ -42,8 +47,10 @@ class QuickTransactionSheet extends ConsumerStatefulWidget {
       _QuickTransactionSheetState();
 }
 
-/// [predictCategory] varre todo o histórico de 180 dias a cada chamada —
-/// esperar o usuário parar de digitar evita repetir essa varredura por tecla.
+/// O modelo de palavras é treinado uma vez por alteração do histórico
+/// (`categoryTokenModelProvider`) e reutilizado a cada previsão. Ainda assim,
+/// esperar o usuário parar de digitar evita rodar a varredura dos sinais a cada
+/// tecla — o debounce continua valendo.
 const _predictCategoryDebounce = Duration(milliseconds: 300);
 
 class _QuickTransactionSheetState extends ConsumerState<QuickTransactionSheet> {
@@ -66,6 +73,9 @@ class _QuickTransactionSheetState extends ConsumerState<QuickTransactionSheet> {
 
   /// A categoria atual veio de [predictCategory] (rótulo indica que é sugestão).
   bool _categoryPredicted = false;
+
+  /// Descarta respostas assíncronas antigas do modelo de palavras.
+  int _predictRequestId = 0;
 
   /// Marca a transação como pendente (ainda não aconteceu) — `isCompleted=false`.
   /// Lançamento rápido sempre usa a data de hoje, então nasce confirmada: só
@@ -155,21 +165,56 @@ class _QuickTransactionSheetState extends ConsumerState<QuickTransactionSheet> {
   /// Preenche a categoria com o palpite do histórico ([predictCategory]),
   /// exceto se o usuário já escolheu uma manualmente. Só vale para despesa/receita.
   void _predictCategory() {
+    unawaited(_predictCategoryAsync());
+  }
+
+  Future<void> _predictCategoryAsync() async {
     if (!mounted || _isTransfer || _categoryTouched) return;
-    final history = ref.read(categoryPredictionHistoryProvider(_type)).value;
-    if (history == null || history.isEmpty) return;
-    final predicted = predictCategory(
+    final requestId = ++_predictRequestId;
+    final type = _type;
+
+    // Aguarda o modelo já treinado; ele só é remontado quando o histórico muda.
+    // Uma falha no treino não deve derrubar o formulário: o palpite é opcional.
+    final CategoryTokenModel model;
+    try {
+      model = await ref.read(categoryTokenModelProvider(type).future);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || requestId != _predictRequestId) return;
+    if (type != _type || _isTransfer || _categoryTouched) return;
+
+    final history =
+        ref.read(categoryPredictionHistoryProvider(type)).value ??
+        const <TransactionModel>[];
+    // Regras do usuário (task 86) vencem a predição estatística e valem
+    // mesmo sem histórico.
+    final rules = ref.read(activeCategorizationRulesProvider);
+    if (history.isEmpty && rules.isEmpty) return;
+    final entityId = _entityId;
+    final entityName = entityId == null || rules.isEmpty
+        ? null
+        : ref
+              .read(allEntitiesProvider)
+              .value
+              ?.where((e) => e.id == entityId)
+              .firstOrNull
+              ?.name;
+    final predicted = predictCategoryWithSource(
       history,
-      type: _type,
+      type: type,
       entityId: _entityId,
       description: _descriptionController.text,
       now: DateTime.now(),
-    );
+      tokenModel: model,
+      rules: rules,
+      entityName: entityName,
+    )?.categoryId;
     if (predicted == null || predicted == _categoryId) return;
     // A categoria prevista precisa continuar existindo e ativa para o tipo.
     final exists = ref
         .read(allFlatCategoriesProvider)
-        .any((c) => c.id == predicted && c.type == _type.name && !c.isArchived);
+        .any((c) => c.id == predicted && c.type == type.name && !c.isArchived);
     if (!exists) return;
     setState(() {
       _categoryId = predicted;
@@ -307,8 +352,6 @@ class _QuickTransactionSheetState extends ConsumerState<QuickTransactionSheet> {
       return;
     }
 
-    setState(() => _saving = true);
-
     String description = _descriptionController.text.trim();
     if (description.isEmpty) {
       if (_isTransfer) {
@@ -321,6 +364,28 @@ class _QuickTransactionSheetState extends ConsumerState<QuickTransactionSheet> {
         description = _type.label;
       }
     }
+
+    // Aviso não bloqueante de possível duplicata — nunca impede o salvamento.
+    final duplicate = ref
+        .read(possibleDuplicatesLookupProvider)
+        .first(
+          duplicateCandidate(
+            date: _date,
+            description: description,
+            type: _type,
+            amountInCents: _amountInCents,
+            accountId: _accountId!,
+            entityId: _isTransfer ? null : _entityId,
+            categoryId: _isTransfer ? null : _categoryId,
+          ),
+        );
+    if (duplicate != null) {
+      if (!mounted) return;
+      final proceed = await confirmPossibleDuplicate(context, duplicate);
+      if (!proceed || !mounted) return;
+    }
+
+    setState(() => _saving = true);
 
     try {
       await ref.read(createTransactionProvider)(
@@ -354,8 +419,9 @@ class _QuickTransactionSheetState extends ConsumerState<QuickTransactionSheet> {
     final color = _typeColor(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
-    // Quando o histórico chega (stream assíncrono), tenta prever a categoria.
-    ref.listen(categoryPredictionHistoryProvider(_type), (_, _) {
+    // Quando o histórico chega (stream assíncrono) ou muda, o modelo é
+    // remontado; tenta prever a categoria com o modelo já treinado.
+    ref.listen(categoryTokenModelProvider(_type), (_, _) {
       _predictCategory();
     });
 

@@ -98,6 +98,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
           'Reordenação por arrasto',
         ],
         actions: [
+          IconButton(
+            icon: const Icon(Icons.rule_rounded),
+            tooltip: 'Regras de categorização',
+            onPressed: () => context.push('/categorization-rules'),
+          ),
           if (!enableSidePanel) ...[
             IconButton(
               icon: Icon(

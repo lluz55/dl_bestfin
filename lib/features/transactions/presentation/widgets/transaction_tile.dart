@@ -7,10 +7,29 @@ import 'package:bestfin/core/utils/currency_formatter.dart';
 import 'package:bestfin/core/utils/date_formatter.dart';
 import 'package:bestfin/core/widgets/category_icon.dart';
 import 'package:bestfin/core/constants/account_types.dart';
-import 'package:bestfin/features/accounts/domain/models/account.dart';
 import 'package:bestfin/features/accounts/presentation/providers/accounts_provider.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction.dart';
 import 'package:bestfin/features/categories/presentation/providers/categories_provider.dart';
+
+/// Papel de cor de um atributo do tile (resolvido contra o `ColorScheme`).
+enum _AttributeTone { alert, scheduled, neutral }
+
+/// Atributo secundário de uma transação (atrasada, agendada, cartão,
+/// recorrente, vale). O de maior prioridade vira o selo sobre o ícone; os
+/// demais aparecem como ícones pequenos na linha de subtítulo.
+class _TileAttribute {
+  const _TileAttribute(this.icon, this.label, this.tone);
+
+  final IconData icon;
+  final String label;
+  final _AttributeTone tone;
+
+  Color color(ColorScheme cs) => switch (tone) {
+    _AttributeTone.alert => cs.tertiary,
+    _AttributeTone.scheduled => cs.secondary,
+    _AttributeTone.neutral => cs.onSurfaceVariant,
+  };
+}
 
 class TransactionTile extends ConsumerWidget {
   const TransactionTile({
@@ -38,6 +57,12 @@ class TransactionTile extends ConsumerWidget {
   final bool selectionMode;
   final bool selected;
 
+  /// Lado do selo e do ícone base.
+  static const double _iconSize = 44;
+  static const double _badgeSize = 20;
+  static const double _badgeIconSize = 13;
+  static const double _inlineAttributeIconSize = 12;
+
   Future<void> _markAsPaid(BuildContext context) async {
     await onMarkAsPaid?.call();
     if (context.mounted) {
@@ -47,13 +72,76 @@ class TransactionTile extends ConsumerWidget {
     }
   }
 
-  Account? _findAccount(List<Account> accounts, String? id) {
-    if (id == null) return null;
-    try {
-      return accounts.firstWhere((a) => a.id == id);
-    } catch (_) {
-      return null;
-    }
+  /// Atributos da transação em ordem de prioridade:
+  /// atrasada > agendada > cartão > recorrente > vale.
+  List<_TileAttribute> _attributes(AccountType? accountType) {
+    final isVoucher =
+        accountType == AccountType.foodVoucher ||
+        accountType == AccountType.mealVoucher;
+    return [
+      // Atrasada (pendente com data de hoje/passada): precisa de ação —
+      // ícone de alerta, nunca o relógio.
+      if (transaction.isOverdue)
+        const _TileAttribute(
+          Icons.error_outline_rounded,
+          'Atrasada',
+          _AttributeTone.alert,
+        ),
+      // Agendada (data futura): o relógio é reservado exclusivamente para
+      // transações que ainda vão acontecer.
+      if (transaction.isScheduled)
+        const _TileAttribute(
+          Icons.schedule_rounded,
+          'Agendada',
+          _AttributeTone.scheduled,
+        ),
+      if (transaction.creditCardId != null)
+        const _TileAttribute(
+          Icons.credit_card_rounded,
+          'Cartão de crédito',
+          _AttributeTone.neutral,
+        ),
+      if (transaction.recurringRuleId != null)
+        const _TileAttribute(
+          Icons.repeat_rounded,
+          'Recorrente',
+          _AttributeTone.neutral,
+        ),
+      if (isVoucher)
+        _TileAttribute(
+          accountType!.defaultIcon,
+          accountType.label,
+          _AttributeTone.neutral,
+        ),
+    ];
+  }
+
+  /// Descrição lida por leitores de tela: tipo, título, valor, data e
+  /// atributos — substitui a leitura fragmentada dos textos/ícones do tile.
+  String _semanticLabel({
+    required String title,
+    required String amountText,
+    required List<_TileAttribute> attributes,
+  }) {
+    final typeLabel = switch (transaction.type) {
+      TransactionType.income => 'Receita',
+      TransactionType.transfer => 'Transferência',
+      _ => 'Despesa',
+    };
+    final parts = <String>[
+      '$typeLabel: $title',
+      CurrencyFormatter.valuesHidden ? 'valor oculto' : amountText,
+      DateFormatter.formatRelativeDate(transaction.date),
+      if (transaction.type != TransactionType.transfer &&
+          transaction.entity != null)
+        transaction.entity!.name,
+      if (transaction.type != TransactionType.transfer &&
+          transaction.category != null)
+        'categoria ${transaction.category!.name}',
+      for (final attribute in attributes) attribute.label,
+      if (transaction.isGrouped) 'parte de um lançamento agrupado',
+    ];
+    return parts.join(', ');
   }
 
   @override
@@ -63,13 +151,17 @@ class TransactionTile extends ConsumerWidget {
     final colors = context.customColors;
     final shapes = context.shapes;
 
-    final accounts = ref.watch(activeAccountsProvider);
-
     final isIncome = transaction.type == TransactionType.income;
     final isTransfer = transaction.type == TransactionType.transfer;
 
-    final isCreditCard = transaction.creditCardId != null;
-    final isRecurring = transaction.recurringRuleId != null;
+    // Só o tipo da conta interessa ao tile (selo de vale): o `select` evita
+    // reconstruir todos os tiles a cada mudança de saldo de qualquer conta.
+    final accountId = transaction.accountId;
+    final accountType = accountId == null
+        ? null
+        : ref.watch(
+            activeAccountsByIdProvider.select((m) => m[accountId]?.type),
+          );
 
     final amountColor = isIncome
         ? colors.income
@@ -87,8 +179,8 @@ class TransactionTile extends ConsumerWidget {
     Widget baseIcon;
     if (isTransfer) {
       baseIcon = Container(
-        width: 44,
-        height: 44,
+        width: _iconSize,
+        height: _iconSize,
         decoration: BoxDecoration(
           color: colors.transfer.withValues(alpha: 0.12),
           shape: BoxShape.circle,
@@ -97,24 +189,35 @@ class TransactionTile extends ConsumerWidget {
       );
     } else if (transaction.category != null) {
       final cat = transaction.category!;
-      // Look up the enriched category from the tree to get parent info
-      final allCategories = ref.watch(allFlatCategoriesProvider);
-      final enrichedCat =
-          allCategories.where((c) => c.id == cat.id).firstOrNull ?? cat;
+      // Look up the enriched category from the tree to get parent info.
+      // O `select` devolve só os campos visuais (record com igualdade
+      // estrutural), então o tile reconstrói apenas se a categoria dele mudar.
+      final enriched = ref.watch(
+        allFlatCategoriesByIdProvider.select((m) {
+          final c = m[cat.id];
+          if (c == null) return null;
+          return (
+            icon: c.icon,
+            color: c.color,
+            parentIcon: c.parentIcon,
+            parentColor: c.parentColor,
+          );
+        }),
+      );
       baseIcon = CategoryIcon(
-        icon: enrichedCat.icon,
-        color: enrichedCat.color,
-        parentIcon: enrichedCat.parentIcon,
-        parentColor: enrichedCat.parentColor,
-        size: 44,
+        icon: enriched?.icon ?? cat.icon,
+        color: enriched?.color ?? cat.color,
+        parentIcon: enriched != null ? enriched.parentIcon : cat.parentIcon,
+        parentColor: enriched != null ? enriched.parentColor : cat.parentColor,
+        size: _iconSize,
       );
     } else {
       baseIcon = Container(
-        width: 44,
-        height: 44,
+        width: _iconSize,
+        height: _iconSize,
         decoration: BoxDecoration(
           color: cs.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: shapes.transactionTile,
         ),
         child: Icon(
           isIncome ? Icons.arrow_downward : Icons.arrow_upward,
@@ -125,134 +228,73 @@ class TransactionTile extends ConsumerWidget {
     }
 
     final isPending = transaction.isPending;
-    final isScheduled = transaction.isScheduled;
-    final isOverdue = transaction.isOverdue;
 
-    final account = _findAccount(accounts, transaction.accountId);
-    final isFoodOrMealVoucher =
-        account != null &&
-        (account.type == AccountType.foodVoucher ||
-            account.type == AccountType.mealVoucher);
+    // No máximo UM selo sobre o ícone (o atributo de maior prioridade), em
+    // tamanho legível; os demais atributos descem para a linha de subtítulo.
+    final attributes = _attributes(accountType);
+    final badge = attributes.firstOrNull;
+    final inlineAttributes = attributes.skip(1).toList(growable: false);
 
     Widget iconWidget;
-    if (isCreditCard || isRecurring || isPending || isFoodOrMealVoucher) {
+    if (badge != null) {
       iconWidget = SizedBox(
-        width: 44,
-        height: 44,
+        width: _iconSize,
+        height: _iconSize,
         child: Stack(
+          clipBehavior: Clip.none,
           children: [
             baseIcon,
-            // Atrasada (pendente com data de hoje/passada): precisa de ação —
-            // ícone de alerta, nunca o relógio.
-            if (isOverdue)
-              Positioned(
-                right: 0,
-                top: 0,
+            // Canto superior direito: o único livre no ícone composto de
+            // subcategoria (pai em cima à esquerda, filho embaixo à direita).
+            Positioned(
+              right: -4,
+              top: -4,
+              child: Tooltip(
+                message: badge.label,
                 child: Container(
-                  width: 17,
-                  height: 17,
+                  width: _badgeSize,
+                  height: _badgeSize,
                   decoration: BoxDecoration(
                     color: cs.surface,
                     shape: BoxShape.circle,
+                    border: Border.all(color: cs.outlineVariant),
                   ),
                   child: Center(
                     child: Icon(
-                      Icons.error_outline_rounded,
-                      size: 11,
-                      color: cs.tertiary,
+                      badge.icon,
+                      size: _badgeIconSize,
+                      color: badge.color(cs),
                     ),
                   ),
                 ),
               ),
-            // Agendada (data futura): o relógio é reservado exclusivamente para
-            // transações que ainda vão acontecer.
-            if (isScheduled)
-              Positioned(
-                right: 0,
-                top: 0,
-                child: Container(
-                  width: 17,
-                  height: 17,
-                  decoration: BoxDecoration(
-                    color: cs.surface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Icon(
-                      Icons.schedule_rounded,
-                      size: 11,
-                      color: cs.secondary,
-                    ),
-                  ),
-                ),
-              ),
-            if (isCreditCard)
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  width: 17,
-                  height: 17,
-                  decoration: BoxDecoration(
-                    color: cs.surface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Icon(
-                      Icons.credit_card_rounded,
-                      size: 11,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            if (isFoodOrMealVoucher)
-              Positioned(
-                left: isRecurring ? 14 : 0,
-                right: isCreditCard ? null : 0,
-                bottom: 0,
-                child: Container(
-                  width: 17,
-                  height: 17,
-                  decoration: BoxDecoration(
-                    color: cs.surface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Icon(
-                      account.type.defaultIcon,
-                      size: 11,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            if (isRecurring)
-              Positioned(
-                left: 0,
-                bottom: 0,
-                child: Container(
-                  width: 17,
-                  height: 17,
-                  decoration: BoxDecoration(
-                    color: cs.surface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Icon(
-                      Icons.repeat_rounded,
-                      size: 11,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
+            ),
           ],
         ),
       );
     } else {
       iconWidget = baseIcon;
     }
+
+    final dateStyle = AppTypography.monospace.copyWith(
+      fontSize: tt.labelSmall?.fontSize,
+      color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+    );
+
+    // Atributos que não couberam no selo: ícones pequenos ao fim do subtítulo.
+    final inlineAttributeWidgets = <Widget>[
+      for (final attribute in inlineAttributes) ...[
+        const SizedBox(width: 6),
+        Tooltip(
+          message: attribute.label,
+          child: Icon(
+            attribute.icon,
+            size: _inlineAttributeIconSize,
+            color: attribute.color(cs),
+          ),
+        ),
+      ],
+    ];
 
     // ── Subtitle line ────────────────────────────────────────────────────────
     Widget subtitleWidget;
@@ -261,11 +303,9 @@ class TransactionTile extends ConsumerWidget {
         children: [
           Text(
             DateFormatter.formatRelativeDate(transaction.date),
-            style: AppTypography.monospace.copyWith(
-              fontSize: 10,
-              color: cs.onSurfaceVariant.withValues(alpha: 0.7),
-            ),
+            style: dateStyle,
           ),
+          ...inlineAttributeWidgets,
         ],
       );
     } else {
@@ -299,15 +339,34 @@ class TransactionTile extends ConsumerWidget {
               DateFormatter.formatRelativeDate(transaction.date),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTypography.monospace.copyWith(
-                fontSize: 10,
-                color: cs.onSurfaceVariant.withValues(alpha: 0.7),
-              ),
+              style: dateStyle,
             ),
           ),
+          ...inlineAttributeWidgets,
         ],
       );
     }
+
+    final String title;
+    if (isTransfer) {
+      // Só os nomes das duas contas da transferência são observados.
+      final fromId = transaction.fromAccountId;
+      final toId = transaction.toAccountId;
+      final fromName = fromId == null
+          ? null
+          : ref.watch(
+              activeAccountsByIdProvider.select((m) => m[fromId]?.name),
+            );
+      final toName = toId == null
+          ? null
+          : ref.watch(activeAccountsByIdProvider.select((m) => m[toId]?.name));
+      title = '${fromName ?? '—'} → ${toName ?? '—'}';
+    } else {
+      title = transaction.description;
+    }
+
+    final amountText =
+        '$sign${CurrencyFormatter.formatCents(transaction.amount)}';
 
     // ── Card tile ────────────────────────────────────────────────────────────
     Widget tile = Card(
@@ -332,76 +391,80 @@ class TransactionTile extends ConsumerWidget {
                 ),
                 const SizedBox(width: 12),
               ],
-              iconWidget,
-              const SizedBox(width: 12),
+              // Um único rótulo semântico para o conteúdo do tile (tipo,
+              // título, valor, data e atributos); o menu de ações ao lado
+              // continua sendo um nó próprio.
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            isTransfer
-                                ? (() {
-                                    final fromAccount = _findAccount(
-                                      accounts,
-                                      transaction.fromAccountId,
-                                    );
-                                    final toAccount = _findAccount(
-                                      accounts,
-                                      transaction.toAccountId,
-                                    );
-                                    final fromName = fromAccount?.name ?? '—';
-                                    final toName = toAccount?.name ?? '—';
-                                    return '$fromName → $toName';
-                                  })()
-                                : transaction.description,
-                            style: tt.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: cs.onSurface,
+                child: Semantics(
+                  label: _semanticLabel(
+                    title: title,
+                    amountText: amountText,
+                    attributes: attributes,
+                  ),
+                  selected: selectionMode ? selected : null,
+                  excludeSemantics: true,
+                  child: Row(
+                    children: [
+                      iconWidget,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    title,
+                                    style: tt.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: cs.onSurface,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (transaction.isGrouped) ...[
+                                  const SizedBox(width: 6),
+                                  Tooltip(
+                                    message: 'Parte de um lançamento agrupado',
+                                    child: Icon(
+                                      Icons.layers_rounded,
+                                      size: 14,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                            const SizedBox(height: 4),
+                            subtitleWidget,
+                          ],
                         ),
-                        if (transaction.isGrouped) ...[
-                          const SizedBox(width: 6),
-                          Tooltip(
-                            message: 'Parte de um lançamento agrupado',
-                            child: Icon(
-                              Icons.layers_rounded,
-                              size: 14,
-                              color: cs.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 8),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (transaction.sentiment != null) ...[
+                            Text(
+                              transaction.sentiment!.emoji,
+                              style: context.textTheme.bodyMedium,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Text(
+                            amountText,
+                            style: tt.titleSmall?.copyWith(
+                              color: amountColor,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    subtitleWidget,
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (transaction.sentiment != null) ...[
-                    Text(
-                      transaction.sentiment!.emoji,
-                      style: context.textTheme.bodyMedium,
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(
-                    '$sign${CurrencyFormatter.formatCents(transaction.amount)}',
-                    style: tt.titleSmall?.copyWith(
-                      color: amountColor,
-                      fontWeight: FontWeight.w700,
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
               // Alternativa ao swipe: menu de ações (duplicar/excluir) acessível
               // por toque, para quem não descobre ou não consegue usar o gesto.

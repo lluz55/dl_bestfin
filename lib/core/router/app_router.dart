@@ -18,6 +18,7 @@ import 'package:bestfin/features/onboarding/presentation/screens/onboarding_scre
 import 'package:bestfin/features/installments/presentation/screens/installments_list_screen.dart';
 import 'package:bestfin/features/settings/presentation/screens/settings_screen.dart';
 import 'package:bestfin/features/transactions/presentation/screens/bulk_transaction_screen.dart';
+import 'package:bestfin/features/transactions/presentation/screens/transaction_edit_loader_screen.dart';
 import 'package:bestfin/features/transactions/presentation/screens/transaction_form_screen.dart';
 import 'package:bestfin/features/transactions/presentation/screens/transaction_group_screen.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction.dart';
@@ -56,10 +57,15 @@ import 'package:bestfin/features/credit_cards/presentation/screens/invoice_detai
 import 'package:bestfin/features/credit_cards/domain/models/credit_card.dart';
 import 'package:bestfin/features/security/presentation/screens/pin_setup_screen.dart';
 import 'package:bestfin/features/pdf_import/domain/models/pdf_parsed_transaction.dart';
+import 'package:bestfin/features/pdf_import/domain/models/shared_file.dart';
 import 'package:bestfin/features/pdf_import/presentation/screens/pdf_import_screen.dart';
 import 'package:bestfin/features/pdf_import/presentation/screens/pdf_review_screen.dart';
 import 'package:bestfin/features/budgets/presentation/screens/budgets_list_screen.dart';
 import 'package:bestfin/features/cashflow/presentation/screens/cashflow_screen.dart';
+import 'package:bestfin/features/bank_import/presentation/screens/bank_import_review_screen.dart';
+import 'package:bestfin/features/bank_import/presentation/screens/bank_import_screen.dart';
+import 'package:bestfin/features/categorization_rules/presentation/screens/categorization_rules_screen.dart';
+import 'package:bestfin/features/search/presentation/screens/global_search_screen.dart';
 
 // Returns a page with no enter/exit transition on medium+ screens (tablet /
 // desktop) and the default platform transition on compact screens (mobile).
@@ -68,6 +74,16 @@ import 'package:bestfin/features/cashflow/presentation/screens/cashflow_screen.d
 Page<dynamic> _page(BuildContext context, Widget child) {
   if (Breakpoints.isCompact(context)) return MaterialPage(child: child);
   return NoTransitionPage(child: child);
+}
+
+/// Guarda para rotas que recebem o objeto a exibir via `state.extra`.
+///
+/// O `extra` não sobrevive a link direto, restauração de navegação nem a uma
+/// chamada sem o argumento; nesses casos (nulo ou de tipo inesperado) a rota
+/// redireciona para [fallback] — normalmente a lista correspondente — em vez
+/// de quebrar com erro de cast no `pageBuilder`.
+GoRouterRedirect _requireExtra<T>(String fallback) {
+  return (context, state) => state.extra is T ? null : fallback;
 }
 
 class _RouterNotifier extends ChangeNotifier {
@@ -173,7 +189,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final type = typeStr != null
               ? TransactionType.fromString(typeStr)
               : TransactionType.expense;
-          final prefilled = state.extra as TransactionModel?;
+          final extra = state.extra;
+          final prefilled = extra is TransactionModel ? extra : null;
           return _page(
             context,
             TransactionFormScreen(
@@ -200,9 +217,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/transaction/edit',
+        // Aceita a transação em `extra` (chamadas internas) ou só o id em
+        // `/transaction/edit?id=...` (link direto, notificação, restauração),
+        // caso em que ela é carregada pelo repositório. Sem nenhum dos dois,
+        // volta para a lista.
+        redirect: (context, state) {
+          if (state.extra is TransactionModel) return null;
+          final id = state.uri.queryParameters['id'];
+          return (id != null && id.isNotEmpty) ? null : '/transactions';
+        },
         pageBuilder: (context, state) {
-          final tx = state.extra as TransactionModel;
-          return _page(context, TransactionFormScreen(transaction: tx));
+          final extra = state.extra;
+          if (extra is TransactionModel) {
+            return _page(context, TransactionFormScreen(transaction: extra));
+          }
+          return _page(
+            context,
+            TransactionEditLoaderScreen(
+              transactionId: state.uri.queryParameters['id'] ?? '',
+            ),
+          );
         },
       ),
       GoRoute(
@@ -231,6 +265,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/accounts/edit',
+            redirect: _requireExtra<Account>('/accounts'),
             pageBuilder: (context, state) {
               final account = state.extra as Account;
               return _page(context, AccountFormScreen(accountToEdit: account));
@@ -297,6 +332,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/goals/edit',
+            redirect: _requireExtra<GoalModel>('/goals'),
             pageBuilder: (context, state) {
               final goal = state.extra as GoalModel;
               return _page(context, GoalFormScreen(existingGoal: goal));
@@ -321,6 +357,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/investments/edit',
+            redirect: _requireExtra<Investment>('/investments'),
             pageBuilder: (context, state) {
               final inv = state.extra as Investment;
               return _page(
@@ -378,6 +415,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/categories/edit',
+            redirect: _requireExtra<CategoryModel>('/categories'),
             pageBuilder: (context, state) {
               final cat = state.extra as CategoryModel;
               return _page(context, CategoryFormScreen(categoryToEdit: cat));
@@ -395,6 +433,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/credit-cards/edit',
+            redirect: _requireExtra<CreditCardModel>('/credit-cards'),
             pageBuilder: (context, state) {
               final card = state.extra as CreditCardModel;
               return _page(context, CreditCardFormScreen(card: card));
@@ -420,16 +459,43 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/pdf-import',
-            pageBuilder: (context, state) =>
-                _page(context, const PdfImportScreen()),
+            pageBuilder: (context, state) {
+              final request = state.extra is SharedImportRequest
+                  ? state.extra as SharedImportRequest
+                  : null;
+              return _page(context, PdfImportScreen(sharedRequest: request));
+            },
           ),
           GoRoute(
             path: '/pdf-import/review',
+            redirect: _requireExtra<List<PdfParsedTransaction>>('/pdf-import'),
             pageBuilder: (context, state) {
               final transactions = state.extra as List<PdfParsedTransaction>;
               return _page(
                   context, PdfReviewScreen(transactions: transactions));
             },
+          ),
+          // ── Busca global, regras de categorização e importação OFX/CSV
+          // (tasks 85, 86 e 87) ──────────────────────────────────────────
+          GoRoute(
+            path: '/search',
+            pageBuilder: (context, state) =>
+                _page(context, const GlobalSearchScreen()),
+          ),
+          GoRoute(
+            path: '/categorization-rules',
+            pageBuilder: (context, state) =>
+                _page(context, const CategorizationRulesScreen()),
+          ),
+          GoRoute(
+            path: '/bank-import',
+            pageBuilder: (context, state) =>
+                _page(context, const BankImportScreen()),
+          ),
+          GoRoute(
+            path: '/bank-import/review',
+            pageBuilder: (context, state) =>
+                _page(context, const BankImportReviewScreen()),
           ),
         ],
       ),
@@ -452,6 +518,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/sync/mnemonic-display',
+        redirect: _requireExtra<String>('/sync'),
         pageBuilder: (context, state) => _page(
           context,
           MnemonicDisplayScreen(backupSecret: state.extra as String),
@@ -459,6 +526,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/sync/qr',
+        redirect: _requireExtra<String>('/sync'),
         pageBuilder: (context, state) => _page(
           context,
           IdentityQrScreen(pairingPayload: state.extra as String),

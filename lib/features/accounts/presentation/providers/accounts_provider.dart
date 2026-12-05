@@ -28,6 +28,14 @@ final activeAccountsProvider = Provider<List<Account>>((ref) {
   );
 });
 
+/// Contas ativas indexadas por id. Permite que widgets de lista (ex.:
+/// `TransactionTile`) leiam só a conta que lhes interessa com
+/// `ref.watch(activeAccountsByIdProvider.select((m) => m[id]?.type))`, sem
+/// varrer a lista inteira nem reconstruir quando outra conta muda.
+final activeAccountsByIdProvider = Provider<Map<String, Account>>((ref) {
+  return {for (final a in ref.watch(activeAccountsProvider)) a.id: a};
+});
+
 final totalBalanceProvider = Provider<int>((ref) {
   final activeList = ref.watch(activeAccountsProvider);
   return activeList.fold<int>(0, (sum, acc) => sum + acc.balance);

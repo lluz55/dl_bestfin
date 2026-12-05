@@ -13,13 +13,16 @@ class GetTransactions {
     String? categoryId,
     DateTime? startDate,
     DateTime? endDate,
+    String? query,
   }) {
+    final searchText = query?.trim() ?? '';
     if (type == null &&
         (accountIds == null || accountIds.isEmpty) &&
         (creditCardIds == null || creditCardIds.isEmpty) &&
         categoryId == null &&
         startDate == null &&
-        endDate == null) {
+        endDate == null &&
+        searchText.isEmpty) {
       return repository.watchAllTransactions();
     }
     return repository.watchTransactionsWithFilters(
@@ -29,6 +32,7 @@ class GetTransactions {
       categoryId: categoryId,
       startDate: startDate,
       endDate: endDate,
+      searchText: searchText.isEmpty ? null : searchText,
     );
   }
 }

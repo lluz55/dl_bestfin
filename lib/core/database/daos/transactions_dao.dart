@@ -144,4 +144,136 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
   Future<int> deleteTransaction(String id) {
     return (delete(transactions)..where((t) => t.id.equals(id))).go();
   }
+
+  /// Procura a transação cujo `notes` contém a linha
+  /// `Comprovante: <receiptId>` — gravada pela importação de comprovantes.
+  ///
+  /// Usa `contains` do Drift (LIKE com o valor como parâmetro), sem montar
+  /// SQL por concatenação. Retorna a mais recente quando houver mais de uma.
+  Future<Transaction?> findTransactionByReceiptId(String receiptId) {
+    final note = 'Comprovante: ${receiptId.trim()}';
+    return (select(transactions)
+          ..where((t) => t.notes.contains(note))
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.date, mode: OrderingMode.desc),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
+  /// Procura a transação com o mesmo [amountCents], [type] e dia de [date].
+  ///
+  /// O valor de uma transação fica em `entries` (contas) ou em `rawAmount`
+  /// (cartão de crédito, que não gera entries), por isso o join aceita os
+  /// dois. Usado só para avisar sobre possível duplicata de um comprovante
+  /// sem identificador — não desmarca nada.
+  Future<Transaction?> findTransactionByAmountTypeAndDate({
+    required int amountCents,
+    required String type,
+    required DateTime date,
+  }) {
+    final start = DateTime(date.year, date.month, date.day);
+    final end = start.add(const Duration(days: 1));
+    final query = select(transactions).join([
+      leftOuterJoin(entries, entries.transactionId.equalsExp(transactions.id)),
+    ])..where(transactions.type.equals(type));
+    query.where(
+      transactions.date.isBiggerOrEqualValue(start) &
+          transactions.date.isSmallerThanValue(end),
+    );
+    query.where(
+      entries.amount.equals(amountCents) |
+          transactions.rawAmount.equals(amountCents),
+    );
+    query.orderBy([
+      OrderingTerm(expression: transactions.date, mode: OrderingMode.desc),
+    ]);
+    query.limit(1);
+    return query.map((row) => row.readTable(transactions)).getSingleOrNull();
+  }
+
+  /// Transações cujo `externalId` está em [externalIds] — reimportação exata
+  /// de um extrato OFX/CSV (task 87).
+  Future<List<Transaction>> findByExternalIds(List<String> externalIds) async {
+    if (externalIds.isEmpty) return const [];
+    final found = <Transaction>[];
+    // Lotes pequenos para ficar longe do limite de variáveis do SQLite.
+    for (var i = 0; i < externalIds.length; i += 400) {
+      final end = i + 400 > externalIds.length ? externalIds.length : i + 400;
+      final chunk = externalIds.sublist(i, end);
+      found.addAll(
+        await (select(
+          transactions,
+        )..where((t) => t.externalId.isIn(chunk))).get(),
+      );
+    }
+    return found;
+  }
+
+  /// Transações do destino ([accountId] **ou** [creditCardId]) entre [start]
+  /// (inclusive) e [end] (exclusive), com o valor em centavos de cada uma.
+  ///
+  /// Base da detecção de "provável duplicata" da importação de extratos: o
+  /// chamador compara valor e janela de dias em memória. Para conta, o valor
+  /// vem do entry daquela conta; para cartão, de `rawAmount`.
+  Future<List<({Transaction transaction, int amountCents})>>
+  findTransactionsForDestination({
+    String? accountId,
+    String? creditCardId,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    final inRange =
+        transactions.date.isBiggerOrEqualValue(start) &
+        transactions.date.isSmallerThanValue(end);
+
+    if (creditCardId != null) {
+      final rows =
+          await (select(transactions)..where(
+                (t) =>
+                    t.creditCardId.equals(creditCardId) &
+                    t.date.isBiggerOrEqualValue(start) &
+                    t.date.isSmallerThanValue(end),
+              ))
+              .get();
+      return [
+        for (final tx in rows)
+          (transaction: tx, amountCents: tx.rawAmount ?? 0),
+      ];
+    }
+    if (accountId == null) return const [];
+
+    final query = select(transactions).join([
+      innerJoin(entries, entries.transactionId.equalsExp(transactions.id)),
+    ])..where(inRange & entries.accountId.equals(accountId));
+    final rows = await query.get();
+    return [
+      for (final row in rows)
+        (
+          transaction: row.readTable(transactions),
+          amountCents: row.readTable(entries).amount,
+        ),
+    ];
+  }
+
+  /// Troca a categoria de várias transações de uma vez (aplicação de uma
+  /// regra de categorização às transações existentes). Não toca em entries.
+  Future<void> setCategoryForTransactions(
+    List<String> ids,
+    String categoryId,
+  ) async {
+    if (ids.isEmpty) return;
+    final now = DateTime.now();
+    for (var i = 0; i < ids.length; i += 400) {
+      final end = i + 400 > ids.length ? ids.length : i + 400;
+      await (update(
+        transactions,
+      )..where((t) => t.id.isIn(ids.sublist(i, end)))).write(
+        TransactionsCompanion(
+          categoryId: Value(categoryId),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+  }
 }

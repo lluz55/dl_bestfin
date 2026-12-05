@@ -76,6 +76,17 @@ MigrationStrategy get migration => MigrationStrategy(
 );
 ```
 
+## Schema atual
+
+`schemaVersion` = **26**. A v26 criou `categorization_rules` (+ índice) e a
+coluna `transactions.externalId` (+ índice) — ver
+[Regras de Categorização](../features/categorization-rules.md) e
+[Importação OFX/CSV](../features/bank-import.md). Cada versão é um bloco
+`if (from < N)` em `onUpgrade`, em `app_database.dart`.
+
+Geração de código: `nix develop -c flutter pub run build_runner build`
+(`dart run build_runner` falha na resolução de dependências do Flutter SDK).
+
 ## Valores Monetários
 
 Sempre `amountInCents: INTEGER`. Para exibir: `CurrencyFormatter.format(amountInCents)` em `lib/core/utils/currency_formatter.dart`.

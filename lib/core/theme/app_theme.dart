@@ -7,7 +7,25 @@ import 'package:bestfin/core/theme/shapes.dart';
 import 'package:bestfin/core/theme/typography.dart';
 
 class AppTheme {
+  /// Temas já montados, por [ColorScheme]. A raiz do app chama [build] duas
+  /// vezes (claro e escuro) a cada rebuild; sem o cache cada chamada remonta
+  /// todo o `ThemeData`. Cabem claro + escuro do esquema atual e do anterior
+  /// (troca de cor semente/cores dinâmicas).
+  static final Map<ColorScheme, ThemeData> _cache = {};
+  static const int _maxCachedThemes = 4;
+
   static ThemeData build(ColorScheme scheme) {
+    final cached = _cache[scheme];
+    if (cached != null) return cached;
+    final theme = _build(scheme);
+    if (_cache.length >= _maxCachedThemes) {
+      _cache.remove(_cache.keys.first);
+    }
+    _cache[scheme] = theme;
+    return theme;
+  }
+
+  static ThemeData _build(ColorScheme scheme) {
     final isLight = scheme.brightness == Brightness.light;
     final baseCustom = isLight ? CustomColors.light : CustomColors.dark;
     final custom = CustomColors.harmonized(baseCustom, scheme);

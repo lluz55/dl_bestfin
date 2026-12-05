@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,19 +11,24 @@ import 'package:bestfin/core/providers/privacy_provider.dart';
 import 'package:bestfin/core/providers/user_profile_provider.dart';
 import 'package:bestfin/core/providers/sidebar_provider.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
+import 'package:bestfin/core/theme/typography.dart';
+import 'package:bestfin/core/utils/error_details.dart';
 import 'package:bestfin/core/utils/adaptive_modal.dart';
 import 'package:bestfin/core/widgets/animated_chip.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
+import 'package:bestfin/core/widgets/skeleton.dart';
 import 'package:bestfin/core/widgets/profile_avatar.dart';
 import 'package:bestfin/core/widgets/page_info_modal.dart';
 import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction.dart';
+import 'package:bestfin/features/transactions/presentation/providers/pending_deletion_provider.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transaction_form_modal_provider.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transactions_provider.dart';
 import 'package:bestfin/features/transactions/presentation/widgets/quick_transaction_sheet.dart';
 import 'package:bestfin/features/transactions/presentation/widgets/transaction_tile.dart';
 import 'package:bestfin/features/transactions/presentation/widgets/delete_transaction_sheet.dart';
 
+import 'package:bestfin/features/dashboard/domain/models/dashboard_data.dart';
 import 'package:bestfin/features/dashboard/presentation/providers/dashboard_provider.dart';
 import 'package:bestfin/features/dashboard/presentation/providers/shortcuts_provider.dart';
 import 'package:bestfin/features/dashboard/presentation/providers/home_widgets_provider.dart';
@@ -33,6 +41,7 @@ import 'package:bestfin/features/dashboard/presentation/widgets/income_expense_b
 import 'package:bestfin/features/dashboard/presentation/widgets/upcoming_bills.dart';
 import 'package:bestfin/features/dashboard/presentation/widgets/goals_progress.dart';
 import 'package:bestfin/features/dashboard/presentation/widgets/insight_card.dart';
+import 'package:bestfin/features/dashboard/presentation/widgets/chart_semantics.dart';
 import 'package:bestfin/features/dashboard/presentation/widgets/chart_widgets_wrapper.dart';
 import 'package:bestfin/features/dashboard/presentation/widgets/dashboard_grid.dart';
 import 'package:bestfin/features/gamification/presentation/widgets/streaks_dashboard_widget.dart';
@@ -72,6 +81,35 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
+  /// As animações de entrada dos cards tocam só na primeira exibição. Com a
+  /// lista lazy, um card que sai e volta para a tela é recriado; sem esta
+  /// trava ele repetiria o fade/slide a cada rolagem.
+  bool _entrancePlayed = false;
+  Timer? _entranceTimer;
+
+  void _scheduleEntranceEnd() {
+    if (_entrancePlayed || _entranceTimer != null) return;
+    _entranceTimer = Timer(const Duration(milliseconds: 1500), () {
+      _entrancePlayed = true;
+    });
+  }
+
+  @override
+  void dispose() {
+    _entranceTimer?.cancel();
+    super.dispose();
+  }
+
+  Widget _entrance(Widget child, {required Duration delay}) {
+    return child
+        .animate(
+          autoPlay: !_entrancePlayed,
+          value: _entrancePlayed ? 1 : null,
+        )
+        .fadeIn(duration: 400.ms, delay: delay)
+        .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = context.colorScheme;
@@ -81,6 +119,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final tutorialKeys = ref.watch(tutorialKeysProvider);
     final profile = ref.watch(userProfileProvider);
     final syncState = ref.watch(syncStateProvider);
+    // Troca de período: os dados anteriores continuam na tela e só este
+    // indicador discreto (no header fixo) sinaliza a recarga.
+    final isReloading = ref.watch(
+      dashboardProvider.select((async) => async.isReloading && async.hasValue),
+    );
     final isSyncingBg =
         syncState.status == SyncStatus.syncing && syncState.isBackground;
     final syncIndicator = isSyncingBg
@@ -121,6 +164,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   profile: profile,
                   hidden: hidden,
                   syncIndicator: syncIndicator,
+                  isReloading: isReloading,
                   customizeKey: _customizeKey,
                   showHeaderIcon:
                       !Breakpoints.isExpanded(context) ||
@@ -137,26 +181,42 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         ),
                 ),
               ),
-              SliverToBoxAdapter(
-                child: Consumer(
-                  builder: (context, ref, child) {
-                    final dashboardAsync = ref.watch(dashboardProvider);
+              // O Consumer devolve um sliver: no layout compacto a lista de
+              // widgets é lazy (SliverList); no médio/expandido o DashboardGrid
+              // precisa medir todos os filhos e segue num box adapter.
+              Consumer(
+                builder: (context, ref, child) {
+                  final dashboardAsync = ref.watch(dashboardProvider);
+                  // Lido uma única vez aqui e passado adiante — _buildWidget
+                  // roda em loop e não deve observar providers.
+                  final periodIndex = ref.watch(dashboardPeriodProvider);
 
-                    return dashboardAsync.when(
-                      data: (data) => _buildResponsiveContent(
+                  return dashboardAsync.when(
+                    // Ao trocar o período o provider recarrega; em vez do
+                    // spinner em tela cheia mantemos os dados anteriores.
+                    skipLoadingOnReload: true,
+                    data: (data) {
+                      _scheduleEntranceEnd();
+                      return _buildResponsiveContent(
                         data: data,
+                        periodIndex: periodIndex,
                         visibleWidgets: visibleWidgets,
                         cs: cs,
                         tt: tt,
+                      );
+                    },
+                    loading: () => const SliverToBoxAdapter(
+                      child: _DashboardSkeleton(),
+                    ),
+                    error: (err, stack) => SliverToBoxAdapter(
+                      child: _DashboardError(
+                        error: err,
+                        stackTrace: stack,
+                        onRetry: () => ref.invalidate(dashboardProvider),
                       ),
-                      loading: () => const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 64),
-                        child: Center(child: AppLoadingIndicator()),
-                      ),
-                      error: (err, stack) => _buildError(err, cs, tt),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -165,55 +225,69 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
+  /// Devolve um sliver com o conteúdo do dashboard.
   Widget _buildResponsiveContent({
-    required dynamic data,
+    required DashboardData data,
+    required int periodIndex,
     required List<HomeWidgetId> visibleWidgets,
     required ColorScheme cs,
     required TextTheme tt,
   }) {
     if (Breakpoints.isCompact(context)) {
-      return _buildCompactLayout(data, visibleWidgets, cs, tt);
+      return _buildCompactLayout(data, periodIndex, visibleWidgets, cs, tt);
     }
-    return _buildMediumLayout(data, visibleWidgets, cs, tt);
+    return SliverToBoxAdapter(
+      child: _buildMediumLayout(data, periodIndex, visibleWidgets, cs, tt),
+    );
   }
 
+  /// Layout compacto: uma coluna lazy — só os cards próximos da área visível
+  /// são construídos (os gráficos do fim da página não custam nada até o
+  /// usuário rolar até eles).
   Widget _buildCompactLayout(
-    dynamic data,
+    DashboardData data,
+    int periodIndex,
     List<HomeWidgetId> visibleWidgets,
     ColorScheme cs,
     TextTheme tt,
   ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          BalanceCard(
-                balanceInCents: data.totalBalance,
-                monthlyIncome: data.monthlyIncome,
-                monthlyExpense: data.monthlyExpense,
-              )
-              .animate()
-              .fadeIn(duration: 400.ms, delay: 100.ms)
-              .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic),
-          for (int i = 0; i < visibleWidgets.length; i++) ...[
-            const SizedBox(height: 8),
-            _buildWidget(visibleWidgets[i], data, i)
-                .animate()
-                .fadeIn(
-                  duration: 400.ms,
-                  delay: Duration(milliseconds: 150 + i * 50),
-                )
-                .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic),
-          ],
-          const SizedBox(height: 100),
-        ],
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+      sliver: SliverList.builder(
+        itemCount: visibleWidgets.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Align(
+              alignment: AlignmentDirectional.topStart,
+              child: _entrance(
+                BalanceCard(
+                  balanceInCents: data.totalBalance,
+                  monthlyIncome: data.monthlyIncome,
+                  monthlyExpense: data.monthlyExpense,
+                ),
+                delay: 100.ms,
+              ),
+            );
+          }
+          final i = index - 1;
+          return Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Align(
+              alignment: AlignmentDirectional.topStart,
+              child: _entrance(
+                _buildWidget(visibleWidgets[i], data, periodIndex, cs, tt),
+                delay: Duration(milliseconds: 150 + i * 50),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 
   Widget _buildMediumLayout(
-    dynamic data,
+    DashboardData data,
+    int periodIndex,
     List<HomeWidgetId> visibleWidgets,
     ColorScheme cs,
     TextTheme tt,
@@ -222,25 +296,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         children: [
-          BalanceCard(
-                balanceInCents: data.totalBalance,
-                monthlyIncome: data.monthlyIncome,
-                monthlyExpense: data.monthlyExpense,
-              )
-              .animate()
-              .fadeIn(duration: 400.ms, delay: 100.ms)
-              .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic),
+          _entrance(
+            BalanceCard(
+              balanceInCents: data.totalBalance,
+              monthlyIncome: data.monthlyIncome,
+              monthlyExpense: data.monthlyExpense,
+            ),
+            delay: 100.ms,
+          ),
           const SizedBox(height: 16),
           DashboardGrid(
             children: [
               for (int i = 0; i < visibleWidgets.length; i++)
-                _buildWidget(visibleWidgets[i], data, i)
-                    .animate()
-                    .fadeIn(
-                      duration: 400.ms,
-                      delay: Duration(milliseconds: 150 + i * 50),
-                    )
-                    .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic),
+                _entrance(
+                  _buildWidget(visibleWidgets[i], data, periodIndex, cs, tt),
+                  delay: Duration(milliseconds: 150 + i * 50),
+                ),
             ],
           ),
           const SizedBox(height: 100),
@@ -288,54 +359,41 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildError(Object err, ColorScheme cs, TextTheme tt) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.error_outline_rounded, size: 48, color: cs.error),
-            const SizedBox(height: 16),
-            Text(
-              'Erro ao carregar os dados do Dashboard.',
-              textAlign: TextAlign.center,
-              style: tt.titleMedium?.copyWith(color: cs.error),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Não foi possível carregar os dados. Tente novamente.',
-              textAlign: TextAlign.center,
-              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () => ref.invalidate(dashboardProvider),
-              child: const Text('Tentar Novamente'),
-            ),
-          ],
-        ),
-      ),
+  /// Gráfico do dashboard: camada de pintura própria (animações/hover do
+  /// gráfico não repintam os vizinhos) e resumo textual para leitores de tela.
+  Widget _chart({required String summary, required Widget child}) {
+    return RepaintBoundary(
+      child: Semantics(container: true, label: summary, child: child),
     );
   }
 
-  Widget _buildWidget(HomeWidgetId id, dynamic data, int index) {
-    final cs = context.colorScheme;
-    final tt = context.textTheme;
-    final periodIndex = ref.watch(dashboardPeriodProvider);
-
+  Widget _buildWidget(
+    HomeWidgetId id,
+    DashboardData data,
+    int periodIndex,
+    ColorScheme cs,
+    TextTheme tt,
+  ) {
     final widget = switch (id) {
       HomeWidgetId.freeToSpend => FreeToSpendCard(
         amountInCents: data.freeToSpendAmount,
         percentage: data.freeToSpendPercentage,
       ),
-      HomeWidgetId.incomeExpenseBar => IncomeExpenseBar(
-        monthlyIncome: data.monthlyIncome,
-        monthlyExpense: data.monthlyExpense,
-        periodLabel: _filters[periodIndex],
+      HomeWidgetId.incomeExpenseBar => _chart(
+        summary: incomeExpenseSummary(
+          income: data.monthlyIncome,
+          expense: data.monthlyExpense,
+          periodLabel: _filters[periodIndex],
+        ),
+        child: IncomeExpenseBar(
+          monthlyIncome: data.monthlyIncome,
+          monthlyExpense: data.monthlyExpense,
+          periodLabel: _filters[periodIndex],
+        ),
       ),
-      HomeWidgetId.spendingDonut => SpendingDonut(
-        categoryExpenses: data.categoryExpenses,
+      HomeWidgetId.spendingDonut => _chart(
+        summary: spendingDonutSummary(data.categoryExpenses),
+        child: SpendingDonut(categoryExpenses: data.categoryExpenses),
       ),
       HomeWidgetId.goalsProgress => GoalsProgress(goals: data.activeGoals),
       HomeWidgetId.upcomingBills => UpcomingBills(
@@ -343,17 +401,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       HomeWidgetId.streaks => const StreaksDashboardWidget(),
       HomeWidgetId.insightCard => const InsightCard(),
-      HomeWidgetId.monthlyBarChart => MonthlyBarChartWidgetWrapper(
-        bars: data.monthlyHistory,
+      HomeWidgetId.monthlyBarChart => _chart(
+        summary: monthlyHistorySummary(data.monthlyHistory),
+        child: MonthlyBarChartWidgetWrapper(bars: data.monthlyHistory),
       ),
-      HomeWidgetId.netWorthLineChart => NetWorthLineChartWidgetWrapper(
-        points: data.netWorthHistory,
+      HomeWidgetId.netWorthLineChart => _chart(
+        summary: netWorthSummary(data.netWorthHistory),
+        child: NetWorthLineChartWidgetWrapper(points: data.netWorthHistory),
       ),
-      HomeWidgetId.categoryRanking => CategoryRankingWidgetWrapper(
-        items: data.categoryRanking,
+      HomeWidgetId.categoryRanking => _chart(
+        summary: categoryRankingSummary(data.categoryRanking),
+        child: CategoryRankingWidgetWrapper(items: data.categoryRanking),
       ),
-      HomeWidgetId.cashFlowLineChart => CashFlowLineChartWidgetWrapper(
-        points: data.cashFlowHistory,
+      HomeWidgetId.cashFlowLineChart => _chart(
+        summary: cashFlowSummary(data.cashFlowHistory),
+        child: CashFlowLineChartWidgetWrapper(points: data.cashFlowHistory),
       ),
       HomeWidgetId.periodFilter => Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -409,11 +471,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               tt: tt,
             ),
             const SizedBox(height: 8),
-            _RecentTransactionsList(
-              transactions: List<TransactionModel>.from(
-                data.recentTransactions,
-              ),
-            ),
+            _RecentTransactionsList(transactions: data.recentTransactions),
           ],
         ),
       ),
@@ -427,6 +485,131 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
 enum _SyncIndicator { none, syncing, success, error }
 
+/// Placeholder do carregamento inicial do dashboard — ocupa o lugar do saldo
+/// e dos primeiros cards em vez de um spinner central.
+class _DashboardSkeleton extends StatelessWidget {
+  const _DashboardSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 16),
+      child: SkeletonGroup(
+        semanticsLabel: 'Carregando seu resumo financeiro',
+        child: Column(
+          children: [
+            SkeletonCard(height: 180),
+            SizedBox(height: 12),
+            SkeletonCard(height: 96),
+            SizedBox(height: 12),
+            SkeletonCard(height: 220),
+            SizedBox(height: 12),
+            SkeletonCard(height: 160),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Estado de erro do dashboard: mensagem amigável, "Tentar Novamente" e um
+/// bloco expansível com o detalhe técnico (sem caminhos de arquivo/banco),
+/// que pode ser copiado para um relato de problema.
+class _DashboardError extends StatelessWidget {
+  const _DashboardError({
+    required this.error,
+    required this.onRetry,
+    this.stackTrace,
+  });
+
+  final Object error;
+  final StackTrace? stackTrace;
+  final VoidCallback onRetry;
+
+  Future<void> _copy(BuildContext context, String details) async {
+    await Clipboard.setData(ClipboardData(text: details));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Detalhes copiados.')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.colorScheme;
+    final tt = context.textTheme;
+    final details = describeErrorForUser(error, stackTrace: stackTrace);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline_rounded, size: 48, color: cs.error),
+            const SizedBox(height: 16),
+            Text(
+              'Erro ao carregar os dados do Dashboard.',
+              textAlign: TextAlign.center,
+              style: tt.titleMedium?.copyWith(color: cs.error),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Não foi possível carregar os dados. Tente novamente.',
+              textAlign: TextAlign.center,
+              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: onRetry,
+              child: const Text('Tentar Novamente'),
+            ),
+            const SizedBox(height: 16),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Material(
+                color: cs.surfaceContainerLow,
+                borderRadius: context.shapes.button,
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  leading: Icon(
+                    Icons.bug_report_outlined,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  title: Text('Detalhes técnicos', style: tt.titleSmall),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SelectableText(
+                      details,
+                      style: AppTypography.monospace.copyWith(
+                        fontSize: tt.bodySmall?.fontSize,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton.icon(
+                        onPressed: () => _copy(context, details),
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                        label: const Text('Copiar detalhes'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
 class _DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
   const _DashboardHeaderDelegate({
     required this.cs,
@@ -435,6 +618,7 @@ class _DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.profile,
     required this.hidden,
     required this.syncIndicator,
+    required this.isReloading,
     required this.onToggleHidden,
     required this.onCustomize,
     required this.onShowInfo,
@@ -449,6 +633,10 @@ class _DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
   final UserProfile profile;
   final bool hidden;
   final _SyncIndicator syncIndicator;
+
+  /// Dados sendo recarregados com os anteriores ainda na tela (troca de
+  /// período): mostra uma barra de progresso fina no lugar do divisor.
+  final bool isReloading;
   final VoidCallback onToggleHidden;
   final VoidCallback onCustomize;
   final VoidCallback onShowInfo;
@@ -469,6 +657,7 @@ class _DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
       old.hidden != hidden ||
       old.showHeaderIcon != showHeaderIcon ||
       old.syncIndicator != syncIndicator ||
+      old.isReloading != isReloading ||
       old.cs != cs ||
       old.showHeaderIcon != showHeaderIcon;
 
@@ -551,16 +740,19 @@ class _DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
                                 _SyncIndicator.syncing => Padding(
                                   key: const ValueKey('syncing'),
                                   padding: const EdgeInsets.only(left: 6),
-                                  child:
-                                      Icon(
-                                            Icons.sync_rounded,
-                                            size: 14,
-                                            color: cs.primary.withValues(
-                                              alpha: 0.7,
-                                            ),
-                                          )
-                                          .animate(onPlay: (c) => c.repeat())
-                                          .rotate(duration: 1200.ms),
+                                  child: Semantics(
+                                    label: 'Sincronizando',
+                                    child:
+                                        Icon(
+                                              Icons.sync_rounded,
+                                              size: 14,
+                                              color: cs.primary.withValues(
+                                                alpha: 0.7,
+                                              ),
+                                            )
+                                            .animate(onPlay: (c) => c.repeat())
+                                            .rotate(duration: 1200.ms),
+                                  ),
                                 ),
                                 _SyncIndicator.success => Padding(
                                   key: const ValueKey('success'),
@@ -569,20 +761,24 @@ class _DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
                                     Icons.check_circle_outline_rounded,
                                     size: 14,
                                     color: cs.primary,
+                                    semanticLabel: 'Sincronizado',
                                   ),
                                 ),
                                 _SyncIndicator.error => Padding(
                                   key: const ValueKey('error'),
                                   padding: const EdgeInsets.only(left: 4),
-                                  child: InkWell(
-                                    onTap: onSyncErrorTap,
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(4),
-                                      child: Icon(
-                                        Icons.error_outline_rounded,
-                                        size: 14,
-                                        color: cs.error,
+                                  child: Tooltip(
+                                    message: 'Erro ao sincronizar — ver detalhes',
+                                    child: InkWell(
+                                      onTap: onSyncErrorTap,
+                                      customBorder: const CircleBorder(),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(4),
+                                        child: Icon(
+                                          Icons.error_outline_rounded,
+                                          size: 14,
+                                          color: cs.error,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -645,14 +841,27 @@ class _DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
               ),
             ),
           ),
-          AnimatedOpacity(
-            duration: const Duration(milliseconds: 100),
-            opacity: showDivider ? 1.0 : 0.0,
-            child: Divider(
-              height: 1,
-              thickness: 1,
-              color: cs.outlineVariant.withValues(alpha: 0.6),
-            ),
+          SizedBox(
+            height: 2,
+            child: isReloading
+                ? Semantics(
+                    label: 'Atualizando dados do período',
+                    liveRegion: true,
+                    child: LinearProgressIndicator(
+                      minHeight: 2,
+                      color: cs.primary,
+                      backgroundColor: cs.surfaceContainerHighest,
+                    ),
+                  )
+                : AnimatedOpacity(
+                    duration: const Duration(milliseconds: 100),
+                    opacity: showDivider ? 1.0 : 0.0,
+                    child: Divider(
+                      height: 2,
+                      thickness: 1,
+                      color: cs.outlineVariant.withValues(alpha: 0.6),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -676,19 +885,27 @@ class _TonalIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(10),
+    final radius = context.shapes.chip;
+    // Botão só-ícone: o Tooltip cuida do hover/long-press e o Semantics dá
+    // papel de botão + rótulo ao leitor de tela (sem duplicar o texto).
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        excludeFromSemantics: true,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: radius,
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerHighest,
+              borderRadius: radius,
+            ),
+            child: Center(child: ExcludeSemantics(child: icon)),
           ),
-          child: Center(child: icon),
         ),
       ),
     );
@@ -781,6 +998,14 @@ class _RecentTransactionsList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = context.colorScheme;
     final tt = context.textTheme;
+    // Transações com exclusão pendente ("Desfazer") somem na hora.
+    final pendingDeletion = ref.watch(pendingTransactionDeletionProvider);
+    final transactions = pendingDeletion.isEmpty
+        ? this.transactions
+        : [
+            for (final tx in this.transactions)
+              if (!pendingDeletion.contains(tx.id)) tx,
+          ];
 
     if (transactions.isEmpty) {
       return Padding(
@@ -819,7 +1044,12 @@ class _RecentTransactionsList extends ConsumerWidget {
                     .open(transaction: tx, isCloning: true);
               }
             },
-            onDelete: () => showDeleteTransactionSheet(context, ref, tx),
+            onDelete: () => showDeleteTransactionSheet(
+              context,
+              ref,
+              tx,
+              allowUndo: true,
+            ),
             onMarkAsPaid: tx.isPending
                 ? () => ref.read(markTransactionAsPaidProvider)(tx.id)
                 : null,

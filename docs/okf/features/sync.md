@@ -119,6 +119,7 @@ validação de checksum bech32/BIP39) — QRs antigos continuam funcionando. Ver
 
 - **Kind 30078** (NIP-78, "application-specific data", replaceable por `d`-tag).
 - Tags: `['d', entityId]` (chave de replace), `['t', entityType]` (ex.: `transaction`, `account`, `device_presence`), `['deleted', 'true']` opcional para tombstones.
+- Schema v26 (tasks 86/87): novo `entityType` `categorization_rule` (regras de categorização; merge last-write-wins, ignorado se a categoria não existe no aparelho) e campo `external_id` no payload de `transaction` (ausente em payloads antigos → valor local preservado). Ambos são aditivos: versões antigas ignoram o tipo desconhecido e o campo extra.
 - `content`: payload JSON do registro, cifrado com AES-256-GCM usando a masterKey (nunca a chave privada Nostr).
 - `defaultRelays` (`nostr_sync_service.dart`): lista padrão de ~10 relays públicos verificados (sem paywall de escrita). Redundância: a sync segue funcionando enquanto ao menos 1 relay responder.
 - **Relays configuráveis pelo usuário:** a lista pode ser personalizada (adicionar/remover) na tela de sync. É persistida por dispositivo em `SharedPreferences` (`nostr_custom_relays`), independente da identidade (sobrevive ao sign-out). `NostrSyncService.updateRelays`/`resetRelaysToDefaults` persistem e reconectam; `normalizeRelayUrl` valida/normaliza (prefixa `wss://`, tira barra final). Remover o último relay não é permitido; lista vazia cai para os padrões.

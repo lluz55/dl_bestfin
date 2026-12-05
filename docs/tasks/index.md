@@ -3,7 +3,7 @@ type: Task Index
 title: "BestFin — Índice de Tarefas"
 description: "Status e progresso de todas as tarefas do projeto. Consultar antes de iniciar qualquer implementação (Passo 3 do protocolo OKF)."
 tags: [bestfin, tasks, tracking]
-timestamp: 2026-11-10T12:00:00Z
+timestamp: 2026-11-29T00:00:00Z
 ---
 
 # Índice de Tarefas
@@ -81,6 +81,12 @@ timestamp: 2026-11-10T12:00:00Z
 | 64 | [Identidade raiz em nsec (NIP-19)](64-nsec-identity-root.md) | ✅ | 11/11 |
 | 80 | [Pareamento por QR entre Linux e Android](80-sync-qr-pairing-compat.md) | ✅ | 7/7 |
 | 81 | [Correções da revisão de código (nov/2026) — lote 1](81-correcoes-revisao-nov-2026.md) | ✅ | 11/11 |
+| 82 | [OCR de comprovantes: imagens e PDFs escaneados](82-ocr-comprovantes-imagem-pdf.md) | 🔄 | 27/39 |
+| 83 | [Inteligência on-device sem LLM](83-inteligencia-on-device-sem-llm.md) | 🔄 | 28/34 |
+| 84 | [Lote de performance, UX e design (nov/2026)](84-lote-perf-ux-design-nov-2026.md) | 🔄 | 20/22 |
+| 85 | [Busca de transações (texto), filtros salvos e busca global](85-busca-transacoes-e-global.md) | 🔄 | 13/15 |
+| 86 | [Regras de categorização do usuário](86-regras-categorizacao-usuario.md) | 🔄 | 16/19 |
+| 87 | [Importação de extrato OFX e CSV bancário com deduplicação](87-importacao-ofx-csv-dedup.md) | 🔄 | 15/19 |
 
 **Observações:**
 * Tarefas 57–60 criadas em 2026-09-05 a partir do plano de paridade UI↔TUI: a
@@ -112,6 +118,11 @@ timestamp: 2026-11-10T12:00:00Z
   stdout. Identidades legadas (mnemônico / `BESTFIN:1:<hex>`) mantêm
   exatamente a mesma privkey, masterKey e pubkey — vetores travados em
   `test/features/sync/e2e_crypto_legacy_vectors_test.dart`.
+* Tarefas 84–87 criadas em 2026-11-29 a partir da análise de melhorias do
+  projeto: 84 é o lote de performance/UX/design; 85–87 são busca, regras de
+  categorização e importação OFX/CSV (schema v26). Implementadas com
+  `flutter analyze` sem erros; faltam os testes e a verificação manual em
+  runtime (migration v26, fontes empacotadas, desfazer exclusão).
 * Os números 18, 25 e 26 não existem (tarefas nunca criadas ou absorvidas por outras).
 * Existem dois arquivos com o número 47; o segundo é referenciado como **47b**.
 * Tarefas 29, 30 e 32 estão com todos os checkboxes marcados mas `status: in_progress`

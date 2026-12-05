@@ -223,4 +223,162 @@ void main() {
       );
     });
   });
+
+  group('predictCategoryWithSource', () {
+    test('entidade vence descrição idêntica', () {
+      final history = [
+        tx(
+          id: '1',
+          date: now,
+          description: 'Mercado Central',
+          amount: 100,
+          categoryId: 'food',
+        ),
+        tx(
+          id: '2',
+          date: now,
+          description: 'Ração',
+          amount: 100,
+          categoryId: 'pets',
+          entityId: 'e-1',
+        ),
+      ];
+
+      final prediction = predictCategoryWithSource(
+        history,
+        type: TransactionType.expense,
+        entityId: 'e-1',
+        description: 'Mercado Central',
+        now: now,
+      );
+      expect(prediction?.categoryId, 'pets');
+      expect(prediction?.source, PredictionSource.entity);
+      expect(
+        predictCategory(
+          history,
+          type: TransactionType.expense,
+          entityId: 'e-1',
+          description: 'Mercado Central',
+          now: now,
+        ),
+        'pets',
+      );
+    });
+
+    test('descrição idêntica vence o sinal de palavras', () {
+      final history = [
+        tx(
+          id: '1',
+          date: now,
+          description: 'Mercado Central',
+          amount: 100,
+          categoryId: 'food',
+        ),
+        // O token "mercado" aponta para transport, mas a descrição exata
+        // "Mercado Central" já foi vista como food.
+        for (var i = 0; i < 3; i++)
+          tx(
+            id: 't$i',
+            date: now,
+            description: 'Mercado Norte',
+            amount: 100,
+            categoryId: 'transport',
+          ),
+      ];
+
+      final prediction = predictCategoryWithSource(
+        history,
+        type: TransactionType.expense,
+        description: 'Mercado Central',
+        now: now,
+      );
+      expect(prediction?.categoryId, 'food');
+      expect(prediction?.source, PredictionSource.description);
+    });
+
+    test('palavras vencem a frequência geral', () {
+      final history = [
+        for (var i = 0; i < 6; i++)
+          tx(
+            id: 'f$i',
+            date: now,
+            description: 'Mercado Norte $i',
+            amount: 100,
+            categoryId: 'food',
+          ),
+        for (var i = 0; i < 3; i++)
+          tx(
+            id: 't$i',
+            date: now,
+            description: 'Uber Trip 111$i',
+            amount: 100,
+            categoryId: 'transport',
+          ),
+      ];
+
+      final prediction = predictCategoryWithSource(
+        history,
+        type: TransactionType.expense,
+        description: 'Uber Trip 9999',
+        now: now,
+      );
+      expect(prediction?.categoryId, 'transport');
+      expect(prediction?.source, PredictionSource.tokens);
+    });
+
+    test('frequência geral é o último recurso', () {
+      final history = [
+        for (var i = 0; i < 3; i++)
+          tx(
+            id: 'f$i',
+            date: now,
+            description: 'Mercado Norte $i',
+            amount: 100,
+            categoryId: 'food',
+          ),
+      ];
+
+      final prediction = predictCategoryWithSource(
+        history,
+        type: TransactionType.expense,
+        description: 'Zzz sem tokens conhecidos',
+        now: now,
+      );
+      expect(prediction?.categoryId, 'food');
+      expect(prediction?.source, PredictionSource.general);
+    });
+
+    test('allowedCategoryIds restringe todos os sinais', () {
+      final history = [
+        for (var i = 0; i < 3; i++)
+          tx(
+            id: 't$i',
+            date: now,
+            description: 'Uber Trip $i',
+            amount: 100,
+            categoryId: 'transport',
+            entityId: 'e-transport',
+          ),
+        for (var i = 0; i < 3; i++)
+          tx(
+            id: 'f$i',
+            date: now,
+            description: 'Mercado Norte $i',
+            amount: 100,
+            categoryId: 'food',
+          ),
+      ];
+
+      final prediction = predictCategoryWithSource(
+        history,
+        type: TransactionType.expense,
+        entityId: 'e-transport',
+        description: 'Uber Trip 9999',
+        now: now,
+        allowedCategoryIds: {'food'},
+      );
+      expect(prediction?.categoryId, 'food');
+      expect(prediction?.source, PredictionSource.general);
+    });
+  });
 }

@@ -3,17 +3,23 @@ import 'dart:convert';
 
 import 'package:bestfin/core/database/app_database.dart' as db;
 import 'package:bestfin/core/notifications/reminder_scheduler.dart';
+import 'package:bestfin/core/utils/text_fold.dart';
 import 'package:bestfin/features/transactions/domain/models/bulk_transaction_item.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction_delete_context.dart';
 import 'package:bestfin/features/transactions/domain/models/entry.dart';
 import 'package:bestfin/features/transactions/domain/models/split_entry.dart';
+import 'package:bestfin/features/transactions/domain/usecases/parse_amount_query.dart';
 import 'package:bestfin/features/categories/domain/models/category.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 abstract class TransactionRepository {
   Stream<List<TransactionModel>> watchAllTransactions();
+
+  /// [searchText] casa (sem diferenciar maiúsculas nem acentos) com descrição,
+  /// notas, nome do favorecido e nome da categoria — e com o valor quando o
+  /// texto for numérico (ex.: `45,90` ou `4590`).
   Stream<List<TransactionModel>> watchTransactionsWithFilters({
     String? type,
     List<String>? accountIds,
@@ -23,6 +29,7 @@ abstract class TransactionRepository {
     DateTime? endDate,
     bool? isCompleted,
     String? groupId,
+    String? searchText,
   });
   Stream<List<TransactionModel>> watchSuggestedTransactions();
 
@@ -107,6 +114,11 @@ abstract class TransactionRepository {
     int limit = 10,
   });
   Future<bool> hasAnyTransactions();
+
+  /// Enfileira o sync (operação `update`) das transações [ids] — usado quando
+  /// outra feature altera transações em lote por fora deste repositório (ex.:
+  /// aplicar uma regra de categorização às transações existentes).
+  Future<void> enqueueTransactionsSync(List<String> ids);
 }
 
 class TransactionRepositoryImpl implements TransactionRepository {
@@ -236,6 +248,7 @@ class TransactionRepositoryImpl implements TransactionRepository {
     DateTime? endDate,
     bool? isCompleted,
     String? groupId,
+    String? searchText,
   }) {
     final query = _database.select(_database.transactions).join([
       leftOuterJoin(
@@ -286,6 +299,10 @@ class TransactionRepositoryImpl implements TransactionRepository {
     }
     if (creditCardIds != null && creditCardIds.isNotEmpty) {
       query.where(_database.transactions.creditCardId.isIn(creditCardIds));
+    }
+    final textFilter = _textSearchFilter(searchText);
+    if (textFilter != null) {
+      query.where(textFilter);
     }
 
     query.orderBy([
@@ -554,6 +571,10 @@ class TransactionRepositoryImpl implements TransactionRepository {
           toAccountId: item.toAccountId,
           isCompleted: item.isCompleted,
           groupId: item.groupId,
+          creditCardId: item.creditCardId,
+          notes: item.notes,
+          externalId: item.externalId,
+          source: item.source,
         );
       }
     });
@@ -627,6 +648,8 @@ class TransactionRepositoryImpl implements TransactionRepository {
     List<SplitEntry>? splits,
     bool isCompleted = true,
     String? groupId,
+    String? externalId,
+    String? source,
   }) async {
     final hasSplits = splits != null && splits.isNotEmpty;
 
@@ -663,6 +686,8 @@ class TransactionRepositoryImpl implements TransactionRepository {
             goalId: Value(goalId),
             creditCardId: Value(creditCardId),
             groupId: Value(groupId),
+            externalId: Value(externalId),
+            source: source == null ? const Value.absent() : Value(source),
             rawAmount: creditCardId != null
                 ? Value(amount)
                 : const Value.absent(),
@@ -1065,6 +1090,7 @@ class TransactionRepositoryImpl implements TransactionRepository {
             'installment_number': tx.installmentNumber,
             'recurring_rule_id': tx.recurringRuleId,
             'group_id': tx.groupId,
+            'external_id': tx.externalId,
             'credit_card_id': tx.creditCardId,
             'raw_amount': tx.rawAmount,
             'invoice_id': tx.invoiceId,
@@ -1342,6 +1368,75 @@ class TransactionRepositoryImpl implements TransactionRepository {
       ..limit(1);
     final row = await selectQuery.getSingleOrNull();
     return row != null;
+  }
+
+  @override
+  Future<void> enqueueTransactionsSync(List<String> ids) async {
+    for (final id in ids) {
+      await _enqueueTransactionSync(id, 'update');
+    }
+  }
+
+  /// Pares (acentuado → base) aplicados via `replace()` no SQLite, que não tem
+  /// remoção de acentos nativa e cujo `lower()` só cobre ASCII. Inclui as
+  /// formas maiúsculas. São constantes do app — o texto do usuário entra só
+  /// como parâmetro do LIKE.
+  static final List<MapEntry<String, String>> _sqlFoldPairs = [
+    for (final entry in kDiacriticFoldMap.entries) ...[
+      entry,
+      MapEntry(entry.key.toUpperCase(), entry.value),
+    ],
+  ];
+
+  /// `lower(replace(replace(col, 'á', 'a'), ...))` — dobra a coluna da mesma
+  /// forma que [foldText] dobra o termo buscado.
+  static Expression<String> _foldSql(Expression<String> column) {
+    Expression<String> expr = column;
+    for (final pair in _sqlFoldPairs) {
+      expr = FunctionCallExpression<String>('replace', [
+        expr,
+        Constant<String>(pair.key),
+        Constant<String>(pair.value),
+      ]);
+    }
+    return FunctionCallExpression<String>('lower', [expr]);
+  }
+
+  /// Escapa os curingas do LIKE (`%`, `_`) e o próprio caractere de escape.
+  static String _escapeLike(String value) {
+    return value
+        .replaceAll(r'\', r'\\')
+        .replaceAll('%', r'\%')
+        .replaceAll('_', r'\_');
+  }
+
+  /// Filtro de busca textual: descrição, notas, favorecido, categoria e —
+  /// quando o texto é numérico — valor (entries ou `rawAmount` de cartão).
+  /// Assume que a consulta já fez join com `categories` e `entities`.
+  Expression<bool>? _textSearchFilter(String? searchText) {
+    final raw = searchText?.trim() ?? '';
+    if (raw.isEmpty) return null;
+
+    final pattern = '%${_escapeLike(foldText(raw))}%';
+    Expression<bool> filter =
+        _foldSql(
+          _database.transactions.description,
+        ).like(pattern, escapeChar: r'\') |
+        _foldSql(_database.transactions.notes).like(pattern, escapeChar: r'\') |
+        _foldSql(_database.entities.name).like(pattern, escapeChar: r'\') |
+        _foldSql(_database.categories.name).like(pattern, escapeChar: r'\');
+
+    final amounts = amountSearchCandidates(raw);
+    if (amounts.isNotEmpty) {
+      final txIdsWithAmount = _database.selectOnly(_database.entries)
+        ..addColumns([_database.entries.transactionId])
+        ..where(_database.entries.amount.isIn(amounts));
+      filter =
+          filter |
+          _database.transactions.id.isInQuery(txIdsWithAmount) |
+          _database.transactions.rawAmount.isIn(amounts);
+    }
+    return filter;
   }
 
   Future<Map<String, CategoryModel>> _loadEnrichedCategoriesMap() {

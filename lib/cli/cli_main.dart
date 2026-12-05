@@ -16,6 +16,7 @@ import 'package:bestfin/features/transactions/domain/usecases/create_transaction
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:bestfin/cli/category_backtest.dart';
 import 'package:bestfin/cli/db_path_resolver.dart';
 import 'package:bestfin/cli/llm_bridge.dart';
 import 'package:bestfin/cli/nl_parser.dart';
@@ -80,7 +81,7 @@ Future<int> runCli(List<String> args) async {
   final phrase = phraseParts.join(' ').trim();
 
   // add --help
-  if (phrase == '--help' || phrase == '-h') {
+  if (sub == 'add' && (phrase == '--help' || phrase == '-h')) {
     _printAddHelp();
     return 0;
   }
@@ -113,6 +114,8 @@ Future<int> runCli(List<String> args) async {
         return 2;
       }
       return runKeygen();
+    case 'debug':
+      return _runDebug(phraseParts, dbOverride: dbOverride);
     default:
       stderr.writeln('Comando desconhecido: $sub');
       _printHelp();
@@ -420,6 +423,102 @@ Future<int> runKeygen({StringSink? out, StringSink? err}) async {
   return 0;
 }
 
+/// `bestfin debug <comando>` — ferramentas de diagnóstico do domínio.
+///
+/// Hoje só `category-backtest`: mede o classificador de categoria no banco real
+/// do usuário e imprime **apenas números agregados** (nunca descrições, nomes,
+/// valores ou ids). O banco é aberto somente para leitura de dados; se o
+/// arquivo não existir, o comando falha em vez de criar um banco novo. Exit
+/// codes: 0 ok, 1 erro, 2 uso.
+Future<int> _runDebug(List<String> args, {String? dbOverride}) async {
+  if (args.isEmpty) {
+    _printDebugHelp();
+    return 0;
+  }
+
+  final command = args.first.toLowerCase();
+  final rest = args.sublist(1);
+
+  switch (command) {
+    case 'category-backtest':
+      if (rest.contains('--help') || rest.contains('-h')) {
+        _printCategoryBacktestHelp();
+        return 0;
+      }
+      if (rest.isNotEmpty) {
+        stderr.writeln(
+          'debug category-backtest: argumentos desconhecidos: ${rest.join(' ')}',
+        );
+        return 2;
+      }
+
+      final dbPath = resolveBestfinDbPath(override: dbOverride);
+      if (!File(dbPath).existsSync()) {
+        stderr.writeln('Banco não encontrado em $dbPath');
+        return 1;
+      }
+
+      AppDatabase? db;
+      try {
+        db = _openDb(dbPath);
+        return await runCategoryBacktest(db: db);
+      } on SqliteException catch (e) {
+        final msg = e.message.toLowerCase();
+        if (msg.contains('locked') || msg.contains('busy')) {
+          stderr.writeln(
+            'Banco em uso por outro processo (app gráfico aberto?).',
+          );
+        } else {
+          stderr.writeln('Erro no banco: ${e.message}');
+        }
+        return 1;
+      } catch (e) {
+        stderr.writeln('Erro: $e');
+        return 1;
+      } finally {
+        try {
+          await db?.close();
+        } catch (_) {}
+      }
+    default:
+      stderr.writeln('Comando debug desconhecido: $command');
+      _printDebugHelp();
+      return 2;
+  }
+}
+
+void _printDebugHelp() {
+  stdout.writeln('''
+bestfin debug — ferramentas de diagnóstico (só leitura)
+
+Uso:
+  bestfin debug category-backtest [--db <caminho>]
+
+Comandos:
+  category-backtest   Roda o backtest do classificador de categoria sobre o
+                      histórico e imprime só números agregados (previsões,
+                      acertos, % de acerto e cobertura por sinal). Nunca
+                      imprime descrições, nomes, valores ou ids.
+''');
+}
+
+void _printCategoryBacktestHelp() {
+  stdout.writeln('''
+bestfin debug category-backtest — backtest do classificador de categoria
+
+Uso:
+  bestfin debug category-backtest [--db <caminho>]
+
+Percorre o histórico em ordem cronológica e prevê cada transação usando apenas
+as anteriores, comparando com a categoria real. Saída: apenas números — total
+de transações avaliadas, previsões, acertos, cobertura e acerto por sinal
+(entity, description, tokens, general).
+
+O banco é aberto somente para leitura. Sem histórico avaliável, o comando
+termina com sucesso e mostra zeros.
+''');
+}
+
 void _printHelp() {
   stdout.writeln('''
 BestFin — interface de terminal
@@ -436,6 +535,8 @@ Uso:
   bestfin syncd --key-file <path>           Daemon headless de sync (systemd);
                                             arquivo de chave plano ou SOPS-criptografado
   bestfin keygen                            Gera um keypair nsec1…/npub1… para syncd
+  bestfin debug category-backtest           Backtest só-leitura do classificador
+                                            de categoria (imprime só agregados)
   bestfin --help                            Mostra esta ajuda
 
 Áreas disponíveis em "bestfin tui <área>":

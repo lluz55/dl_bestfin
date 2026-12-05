@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -13,6 +14,24 @@ final FlutterLocalNotificationsPlugin notificationsPlugin =
 /// notificação de lembrete, com o app em foreground/background.
 final StreamController<String> notificationTapController =
     StreamController<String>.broadcast();
+
+Future<void>? _notificationsReady;
+
+/// Inicializa as notificações uma única vez e devolve sempre o mesmo future.
+///
+/// A inicialização roda depois do primeiro frame (não bloqueia o startup);
+/// quem agenda/dispara notificações logo na abertura do app deve aguardar
+/// este future antes. Falhas são registradas e engolidas — o app segue sem
+/// notificações, como já acontecia no startup.
+Future<void> ensureNotificationsInitialized() {
+  return _notificationsReady ??= () async {
+    try {
+      await initializeNotifications();
+    } catch (e) {
+      debugPrint('Failed to initialize notifications: $e');
+    }
+  }();
+}
 
 Future<void> initializeNotifications() async {
   tz_data.initializeTimeZones();

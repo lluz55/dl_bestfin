@@ -27,6 +27,9 @@
 
 * [LLM On-device](llm.md) - Chat, insights, narrativas e categorização automática
 * [Importação PDF](pdf-import.md) - Parsers de extratos bancários
+* [Importação OFX/CSV](bank-import.md) - Extratos OFX e CSV com deduplicação
+* [Regras de Categorização](categorization-rules.md) - Regras do usuário para sugerir categoria
+* [Busca](search.md) - Busca na lista de transações e busca global
 
 ## App & Engajamento
 

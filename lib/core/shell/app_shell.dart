@@ -9,6 +9,7 @@ import 'package:bestfin/features/transactions/presentation/widgets/transaction_f
 import 'package:bestfin/features/transactions/presentation/widgets/quick_transaction_sheet.dart';
 import 'package:bestfin/core/widgets/global_fab.dart';
 import 'package:bestfin/features/onboarding/presentation/providers/tutorial_provider.dart';
+import 'package:bestfin/features/search/presentation/widgets/global_search_shortcut.dart';
 
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});
@@ -60,7 +61,9 @@ class AppShell extends ConsumerWidget {
       );
     }
 
-    return ResponsiveNavigation(
+    // GlobalSearchShortcut: Ctrl+K abre a busca global no desktop (task 85).
+    return GlobalSearchShortcut(
+      child: ResponsiveNavigation(
       selectedIndex: navigationShell.currentIndex,
       onDestinationSelected: _onBranchTap,
       destinations: destinations,
@@ -82,6 +85,7 @@ class AppShell extends ConsumerWidget {
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       body: Stack(
         children: [navigationShell, const TransactionFormModalOverlay()],
+      ),
       ),
     );
   }
