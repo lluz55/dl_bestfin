@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:bestfin/cli/tui/screens/base.dart';
 import 'package:bestfin/cli/tui/term.dart';
+import 'package:bestfin/features/pdf_import/data/ocr/tesseract_text_recognizer.dart';
+import 'package:bestfin/features/pdf_import/domain/usecases/import_image_usecase.dart';
 import 'package:bestfin/features/pdf_import/domain/models/pdf_parsed_transaction.dart';
 import 'package:bestfin/features/pdf_import/domain/usecases/import_pdf_usecase.dart';
 import 'package:bestfin/features/transactions/domain/models/bulk_transaction_item.dart';
@@ -25,7 +27,7 @@ class PdfImportScreen extends Screen {
     );
     Term.writeln();
 
-    final path = Term.input('Caminho do PDF:', allowEmpty: false);
+    final path = Term.input('Caminho do PDF ou imagem:', allowEmpty: false);
     if (path == null || path.trim().isEmpty) return;
 
     final resolved = _expandHome(path.trim());
@@ -39,9 +41,36 @@ class PdfImportScreen extends Screen {
     Term.writeln();
     Term.writeln('  ${Term.gray}Lendo o PDF…${Term.reset}');
 
+    final recognizer = TesseractTextRecognizer();
+    final isImage = RegExp(
+      r'\.(jpe?g|png|webp)$',
+      caseSensitive: false,
+    ).hasMatch(resolved);
+    if (isImage && !recognizer.isAvailable) {
+      Term.error(
+        'Para ler imagens instale o tesseract (idioma por) ou defina BESTFIN_TESSERACT.',
+      );
+      Term.pause();
+      return;
+    }
+
     List<PdfParsedTransaction> parsed;
     try {
-      parsed = await ImportPdfUseCase().call(await file.readAsBytes());
+      if (isImage) {
+        final result = await ImportImageUseCase(
+          recognizer: recognizer,
+        ).call([resolved]);
+        if (result.hasFailures) {
+          Term.error(result.failures.first.message);
+          Term.pause();
+          return;
+        }
+        parsed = result.transactions;
+      } else {
+        parsed = await ImportPdfUseCase(
+          textRecognizer: recognizer.isAvailable ? recognizer : null,
+        ).call(await file.readAsBytes());
+      }
     } on FormatException catch (e) {
       Term.error(e.message);
       Term.pause();

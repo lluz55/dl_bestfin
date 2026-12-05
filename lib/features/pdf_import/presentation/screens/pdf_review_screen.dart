@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
+import 'package:bestfin/core/widgets/app_button.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
@@ -23,13 +24,31 @@ class PdfReviewScreen extends ConsumerStatefulWidget {
 class _PdfReviewScreenState extends ConsumerState<PdfReviewScreen> {
   String? _selectedAccountId;
   bool _isImporting = false;
+  bool _isResolving = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(pdfImportProvider.notifier).setTransactions(widget.transactions);
+      _resolveDuplicates();
     });
+  }
+
+  /// Resolve duplicatas ao montar a revisão (§7): itens já importados entram
+  /// desmarcados e com o aviso "Já importado em dd/MM/yyyy".
+  Future<void> _resolveDuplicates() async {
+    try {
+      final resolved = await ref.read(resolveImportDuplicatesProvider)(
+        widget.transactions,
+      );
+      if (!mounted) return;
+      ref.read(pdfImportProvider.notifier).setTransactions(resolved);
+    } catch (_) {
+      if (!mounted) return;
+      ref.read(pdfImportProvider.notifier).setTransactions(widget.transactions);
+    } finally {
+      if (mounted) setState(() => _isResolving = false);
+    }
   }
 
   Future<void> _handleConfirm(
@@ -42,9 +61,20 @@ class _PdfReviewScreenState extends ConsumerState<PdfReviewScreen> {
       return;
     }
 
-    String accountId = _selectedAccountId ?? '';
+    final hasOcr = list.any((t) => t.origin == ImportOrigin.ocr);
+    final autoAccount = hasOcr
+        ? _findAccountByInstitution(accounts, _institutionOf(list))
+        : null;
+
+    String accountId = _selectedAccountId ?? autoAccount?.id ?? '';
     if (accountId.isEmpty) {
-      // Auto-resolve by institution name
+      if (hasOcr) {
+        // Importação por OCR nunca cria conta.
+        _showSnack('Escolha a conta de destino para importar.', error: true);
+        return;
+      }
+      // PDFs com camada de texto mantêm o comportamento anterior de resolver
+      // ou criar a conta pelo nome da instituição.
       final institutionName = selected.first.accountName;
       final db = ref.read(databaseProvider);
       accountId = await resolveOrCreateAccount(db, accounts, institutionName);
@@ -79,6 +109,51 @@ class _PdfReviewScreenState extends ConsumerState<PdfReviewScreen> {
     );
   }
 
+  /// Instituição detectada nos itens OCR (ou no primeiro item da revisão).
+  static String _institutionOf(List<PdfParsedTransaction> list) {
+    final ocrItems = list
+        .where((t) => t.origin == ImportOrigin.ocr)
+        .toList(growable: false);
+    final candidates = ocrItems.isNotEmpty ? ocrItems : list;
+    for (final transaction in candidates) {
+      final institution = transaction.institution.trim();
+      if (institution.isNotEmpty) return institution;
+    }
+    for (final transaction in candidates) {
+      final accountName = transaction.accountName.trim();
+      if (accountName.isNotEmpty) return accountName;
+    }
+    return '';
+  }
+
+  /// Conta existente cujo nome contém a instituição detectada (sem caixa nem
+  /// acento). Usada apenas para a opção "Auto"; nunca cria conta.
+  static Account? _findAccountByInstitution(
+    List<Account> accounts,
+    String institution,
+  ) {
+    final target = _normalize(institution);
+    if (target.isEmpty) return null;
+    for (final account in accounts) {
+      if (_normalize(account.name).contains(target)) return account;
+    }
+    return null;
+  }
+
+  static String _normalize(String value) {
+    return value
+        .toLowerCase()
+        .replaceAll(RegExp('[áàâãä]'), 'a')
+        .replaceAll(RegExp('[éèêë]'), 'e')
+        .replaceAll(RegExp('[íìîï]'), 'i')
+        .replaceAll(RegExp('[óòôõö]'), 'o')
+        .replaceAll(RegExp('[úùûü]'), 'u')
+        .replaceAll('ç', 'c')
+        .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = context.colorScheme;
@@ -88,26 +163,47 @@ class _PdfReviewScreenState extends ConsumerState<PdfReviewScreen> {
 
     final list = importState.value ?? widget.transactions;
     final selectedCount = list.where((t) => t.selected).length;
+    final selectable = list.where((t) => t.amountCents > 0).toList();
+    final allSelected =
+        selectable.isNotEmpty && selectable.every((t) => t.selected);
+
+    final hasOcr = list.any((t) => t.origin == ImportOrigin.ocr);
+    final detectedInstitution = _institutionOf(list);
+    final accounts = accountsAsync.value ?? const <Account>[];
+    final autoAccount = hasOcr
+        ? _findAccountByInstitution(accounts, detectedInstitution)
+        : null;
+    final requiresAccount = hasOcr && autoAccount == null;
+    final needsAccountChoice = requiresAccount && _selectedAccountId == null;
+    final canConfirm =
+        !_isImporting &&
+        !_isResolving &&
+        selectedCount > 0 &&
+        !needsAccountChoice;
 
     return Scaffold(
       backgroundColor: cs.surface,
       appBar: AppPageAppBar(
         title: 'Revisar Transações',
-        infoDescription: 'Revise e confirme os dados extraídos do PDF antes de importar as transações para o aplicativo. Selecione quais transações deseja importar.',
-        infoFeatures: [
+        infoDescription:
+            'Revise e confirme os dados extraídos do PDF ou do comprovante '
+            'antes de importar as transações para o aplicativo. Selecione '
+            'quais transações deseja importar.',
+        infoFeatures: const [
           'Revisão de dados extraídos',
-          'Seleção individual ou em lote',
+          'Edição de valor, data e tipo',
+          'Aviso de comprovantes já importados',
           'Confirmação antes de importar',
         ],
         actions: [
           TextButton(
-            onPressed: () {
-              for (int i = 0; i < list.length; i++) {
-                ref.read(pdfImportProvider.notifier).toggleSelection(i);
-              }
-            },
+            onPressed: list.isEmpty
+                ? null
+                : () => ref
+                      .read(pdfImportProvider.notifier)
+                      .setAllSelected(!allSelected),
             child: Text(
-              selectedCount == list.length ? 'Desmarcar tudo' : 'Marcar tudo',
+              allSelected ? 'Desmarcar tudo' : 'Marcar tudo',
               style: TextStyle(color: cs.primary),
             ),
           ),
@@ -142,9 +238,14 @@ class _PdfReviewScreenState extends ConsumerState<PdfReviewScreen> {
                         child: DropdownButton<String>(
                           value: _selectedAccountId,
                           hint: Text(
-                            'Auto (${list.isNotEmpty ? list.first.accountName : "Detectar"})',
+                            requiresAccount
+                                ? 'Selecione uma conta'
+                                : 'Auto '
+                                      '(${autoAccount?.name ?? (detectedInstitution.isEmpty ? 'Detectar' : detectedInstitution)})',
                             style: tt.bodySmall?.copyWith(
-                              color: cs.onSurfaceVariant,
+                              color: requiresAccount
+                                  ? context.customColors.warning
+                                  : cs.onSurfaceVariant,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -167,6 +268,30 @@ class _PdfReviewScreenState extends ConsumerState<PdfReviewScreen> {
                   ],
                 ),
               ),
+              if (needsAccountChoice)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 16,
+                        color: context.customColors.warning,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Escolha a conta de destino para importar '
+                          'comprovantes.',
+                          style: tt.labelMedium?.copyWith(
+                            color: context.customColors.warning,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               const Divider(height: 1),
 
               // Summary chip
@@ -195,7 +320,9 @@ class _PdfReviewScreenState extends ConsumerState<PdfReviewScreen> {
 
               // Transaction list
               Expanded(
-                child: list.isEmpty
+                child: _isResolving
+                    ? const Center(child: AppLoadingIndicator())
+                    : list.isEmpty
                     ? const EmptyState(
                         icon: Icons.receipt_long_outlined,
                         title: 'Nenhuma transação encontrada',
@@ -215,6 +342,15 @@ class _PdfReviewScreenState extends ConsumerState<PdfReviewScreen> {
                             onDescriptionChanged: (desc) => ref
                                 .read(pdfImportProvider.notifier)
                                 .updateDescription(i, desc),
+                            onAmountChanged: (cents) => ref
+                                .read(pdfImportProvider.notifier)
+                                .updateAmount(i, cents),
+                            onDateChanged: (date) => ref
+                                .read(pdfImportProvider.notifier)
+                                .updateDate(i, date),
+                            onTypeChanged: (type) => ref
+                                .read(pdfImportProvider.notifier)
+                                .updateType(i, type),
                           );
                         },
                       ),
@@ -226,35 +362,23 @@ class _PdfReviewScreenState extends ConsumerState<PdfReviewScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: FilledButton.icon(
-            onPressed: _isImporting
-                ? null
-                : () async {
+          child: AppButton(
+            label: _isImporting
+                ? 'Importando...'
+                : 'Importar $selectedCount transações',
+            icon: Icons.download_done_rounded,
+            expanded: true,
+            loading: _isImporting,
+            onPressed: canConfirm
+                ? () async {
                     final list =
                         ref.read(pdfImportProvider).value ??
                         widget.transactions;
                     final accounts =
                         ref.read(pdfImportAccountsProvider).value ?? [];
                     await _handleConfirm(list, accounts);
-                  },
-            icon: _isImporting
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.download_done_rounded),
-            label: Text(
-              _isImporting
-                  ? 'Importando...'
-                  : 'Importar $selectedCount transações',
-            ),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(double.infinity, 52),
-            ),
+                  }
+                : null,
           ),
         ),
       ),
