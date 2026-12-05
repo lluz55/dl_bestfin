@@ -403,6 +403,15 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                   expanded: true,
                   onPressed: _pickAndParse,
                 ),
+                const SizedBox(height: 12),
+                // Extrato em OFX/CSV tem fluxo próprio (task 87): dados
+                // estruturados, sem OCR, com deduplicação por FITID/hash.
+                TextButton.icon(
+                  key: const Key('pdf-import-bank-statement'),
+                  icon: const Icon(Icons.table_view_rounded),
+                  label: const Text('Tem o extrato em OFX ou CSV?'),
+                  onPressed: () => context.push('/bank-import'),
+                ),
               ],
 
               const SizedBox(height: 24),

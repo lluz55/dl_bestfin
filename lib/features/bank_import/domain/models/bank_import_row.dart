@@ -46,7 +46,9 @@ class BankImportRow {
 
   final BankStatementEntry entry;
 
-  /// Identificador gravado em `transactions.externalId`.
+  /// Identificador gravado em `transactions.externalId`. Calculado a partir
+  /// da linha original do arquivo e mantido quando o usuário edita [entry] na
+  /// revisão — a reimportação do mesmo arquivo continua sendo reconhecida.
   final String externalId;
   final bool selected;
   final String? categoryId;
@@ -66,6 +68,7 @@ class BankImportRow {
   bool get isDuplicate => duplicateStatus != ImportDuplicateStatus.none;
 
   BankImportRow copyWith({
+    BankStatementEntry? entry,
     bool? selected,
     String? categoryId,
     String? entityId,
@@ -73,7 +76,7 @@ class BankImportRow {
     bool clearCategory = false,
   }) {
     return BankImportRow(
-      entry: entry,
+      entry: entry ?? this.entry,
       externalId: externalId,
       selected: selected ?? this.selected,
       categoryId: clearCategory ? null : (categoryId ?? this.categoryId),

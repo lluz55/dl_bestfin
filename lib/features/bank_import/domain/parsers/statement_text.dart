@@ -6,8 +6,9 @@ import 'package:bestfin/features/bank_import/domain/models/bank_statement.dart';
 /// Decodifica os bytes de um extrato em texto.
 ///
 /// Tenta UTF-8 estrito (com ou sem BOM); se os bytes não forem UTF-8 válido,
-/// cai para Latin-1 — que cobre os extratos brasileiros em ISO-8859-1 e, para
-/// as letras acentuadas do português, também o Windows-1252.
+/// cai para Windows-1252 — superconjunto do Latin-1 (ISO-8859-1) que cobre os
+/// extratos brasileiros nos dois encodings, incluindo €, aspas tipográficas e
+/// travessões da faixa 0x80–0x9F.
 ///
 /// Lança [BankImportException] para arquivo vazio, grande demais ou binário.
 String decodeStatementBytes(Uint8List bytes) {
@@ -40,7 +41,7 @@ String decodeStatementBytes(Uint8List bytes) {
   try {
     return utf8.decode(content);
   } on FormatException {
-    return latin1.decode(content);
+    return decodeWindows1252(content);
   }
 }
 
@@ -122,4 +123,27 @@ DateTime? buildStatementDate(int year, int month, int day) {
   final date = DateTime(year, month, day);
   if (date.year != year || date.month != month || date.day != day) return null;
   return date;
+}
+
+/// Code points do Windows-1252 para os bytes 0x80–0x9F, onde ele difere do
+/// Latin-1 (que ali tem caracteres de controle). `0` = byte não definido,
+/// mantido como no Latin-1.
+const List<int> _cp1252High = [
+  0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, //
+  0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0, //
+  0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, //
+  0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178, //
+];
+
+/// Decodifica Windows-1252: igual ao Latin-1, exceto na faixa 0x80–0x9F, em
+/// que aparecem €, aspas tipográficas, travessões e afins — comuns em
+/// descrições de extratos gerados no Windows.
+String decodeWindows1252(List<int> bytes) {
+  final codes = List<int>.generate(bytes.length, (i) {
+    final b = bytes[i];
+    if (b < 0x80 || b > 0x9F) return b;
+    final mapped = _cp1252High[b - 0x80];
+    return mapped == 0 ? b : mapped;
+  });
+  return String.fromCharCodes(codes);
 }

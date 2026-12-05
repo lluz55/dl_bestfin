@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
+import 'package:bestfin/core/utils/adaptive_modal.dart';
 import 'package:bestfin/core/utils/currency_formatter.dart';
 import 'package:bestfin/core/utils/date_formatter.dart';
 import 'package:bestfin/core/widgets/app_button.dart';
@@ -10,6 +11,7 @@ import 'package:bestfin/core/widgets/category_picker.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
 import 'package:bestfin/features/bank_import/domain/models/bank_import_row.dart';
 import 'package:bestfin/features/bank_import/presentation/providers/bank_import_provider.dart';
+import 'package:bestfin/features/bank_import/presentation/widgets/edit_statement_entry_sheet.dart';
 import 'package:bestfin/features/categories/domain/models/category.dart';
 import 'package:bestfin/features/categories/presentation/providers/categories_provider.dart';
 
@@ -61,6 +63,17 @@ class _BankImportReviewScreenState
     );
     if (picked == null || !mounted) return;
     ref.read(bankImportProvider.notifier).setCategory(index, picked.id);
+  }
+
+  Future<void> _editRow(int index, BankImportRow row) async {
+    await showAdaptiveModal<void>(
+      context: context,
+      builder: (_) => EditStatementEntrySheet(
+        entry: row.entry,
+        onSave: (edited) =>
+            ref.read(bankImportProvider.notifier).updateEntry(index, edited),
+      ),
+    );
   }
 
   void _showSnack(String message, {bool error = false}) {
@@ -178,6 +191,7 @@ class _BankImportReviewScreenState
                             .read(bankImportProvider.notifier)
                             .toggleRow(index),
                         onPickCategory: () => _pickCategory(index, row),
+                        onEdit: () => _editRow(index, row),
                       );
                     },
                   ),
@@ -208,12 +222,14 @@ class _ImportRowTile extends StatelessWidget {
     required this.category,
     required this.onToggle,
     required this.onPickCategory,
+    required this.onEdit,
   });
 
   final BankImportRow row;
   final CategoryModel? category;
   final VoidCallback onToggle;
   final VoidCallback onPickCategory;
+  final VoidCallback onEdit;
 
   String? get _notice {
     final date = row.duplicateOfDate;
@@ -315,6 +331,12 @@ class _ImportRowTile extends StatelessWidget {
                             visualDensity: VisualDensity.compact,
                             onPressed: onPickCategory,
                           ),
+                        ),
+                        IconButton(
+                          tooltip: 'Editar lançamento',
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: onEdit,
                         ),
                       ],
                     ),

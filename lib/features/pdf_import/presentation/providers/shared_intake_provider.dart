@@ -29,7 +29,8 @@ final sharedContentServiceProvider = Provider<SharedContentService>((ref) {
   return const UnsupportedSharedContentService();
 });
 
-/// Abre o fluxo de importação com os arquivos recebidos.
+/// Abre o fluxo de importação com os arquivos recebidos — já divididos por
+/// [SharedIntakeRoute]: só comprovantes (PDF/imagem) ou um único extrato.
 typedef SharedIntakeNavigator = void Function(List<SharedFile> files);
 
 /// Apaga os temporários de um lote descartado.
@@ -38,10 +39,13 @@ typedef SharedIntakeDiscarder = Future<void> Function(List<SharedFile> files);
 /// Navegação usada pelo intake. Testes sobrescrevem para só observar.
 final sharedIntakeNavigatorProvider = Provider<SharedIntakeNavigator>((ref) {
   return (files) {
+    final router = ref.read(appRouterProvider);
+    if (files.length == 1 && files.single.isStatement) {
+      unawaited(router.push('/bank-import', extra: files.single));
+      return;
+    }
     unawaited(
-      ref
-          .read(appRouterProvider)
-          .push('/pdf-import', extra: SharedImportRequest(files: files)),
+      router.push('/pdf-import', extra: SharedImportRequest(files: files)),
     );
   };
 });
@@ -81,7 +85,8 @@ final sharedIntakeNoticeProvider =
 ///
 /// - onboarding incompleto → descarta e apaga os temporários;
 /// - app bloqueado (PIN/biometria) → guarda e aguarda o desbloqueio;
-/// - liberado → navega para `/pdf-import` com os arquivos.
+/// - liberado → navega para `/pdf-import` com os comprovantes ou para
+///   `/bank-import` com um extrato OFX/CSV ([SharedIntakeRoute]).
 ///
 /// Os temporários são apagados pelo fluxo de importação ao terminar; nada é
 /// registrado em log.
@@ -174,7 +179,13 @@ class SharedIntakeNotifier extends Notifier<List<SharedFile>> {
           return;
         case SharedIntakeAction.navigate:
           state = const <SharedFile>[];
-          ref.read(sharedIntakeNavigatorProvider)(files);
+          final route = SharedIntakeRoute.of(files);
+          if (route.discarded.isNotEmpty) {
+            await ref.read(sharedIntakeDiscarderProvider)(route.discarded);
+          }
+          if (route.files.isNotEmpty) {
+            ref.read(sharedIntakeNavigatorProvider)(route.files);
+          }
       }
     } finally {
       _processing = false;

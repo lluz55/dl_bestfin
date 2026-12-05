@@ -1,3 +1,9 @@
+/// MimeType normalizado de um extrato OFX compartilhado (task 87).
+const String kSharedOfxMimeType = 'application/x-ofx';
+
+/// MimeType normalizado de um extrato CSV compartilhado (task 87).
+const String kSharedCsvMimeType = 'text/csv';
+
 /// Um arquivo recebido de outro app via "Compartilhar para o BestFin".
 ///
 /// O conteúdo é copiado pela camada nativa para o cache do app; aqui só
@@ -9,14 +15,20 @@ class SharedFile {
   /// Caminho absoluto no cache do app (apagado após a importação).
   final String path;
 
-  /// `application/pdf` ou `image/*`.
+  /// `application/pdf`, `image/*` ou, para extratos, [kSharedOfxMimeType] /
+  /// [kSharedCsvMimeType] — a camada nativa normaliza nesses dois os vários
+  /// tipos usados para OFX e CSV.
   final String mimeType;
 
   bool get isPdf => mimeType == 'application/pdf';
 
   bool get isImage => mimeType.startsWith('image/');
 
-  bool get isSupported => isPdf || isImage;
+  /// Extrato bancário em OFX ou CSV, aberto na importação de extrato.
+  bool get isStatement =>
+      mimeType == kSharedOfxMimeType || mimeType == kSharedCsvMimeType;
+
+  bool get isSupported => isPdf || isImage || isStatement;
 
   @override
   String toString() => 'SharedFile($mimeType)';

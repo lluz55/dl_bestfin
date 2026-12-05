@@ -1,5 +1,6 @@
 import 'package:bestfin/cli/tui/context.dart';
 import 'package:bestfin/cli/tui/screens/accounts_screen.dart';
+import 'package:bestfin/cli/tui/screens/bank_import_screen.dart';
 import 'package:bestfin/cli/tui/screens/budgets_screen.dart';
 import 'package:bestfin/cli/tui/screens/categorization_rules_screen.dart';
 import 'package:bestfin/cli/tui/screens/goals_screen.dart';
@@ -37,6 +38,7 @@ void main() {
         'Projeção de caixa',
         'Conquistas e insights',
         'Importar PDF',
+        'Importar extrato',
         'Backup e dados',
         'Sincronização',
         'Grupos familiares',
@@ -80,6 +82,10 @@ void main() {
       expect(
         TuiApp.resolveArea(ctx, 'regras'),
         isA<CategorizationRulesScreen>(),
+      );
+      expect(
+        TuiApp.resolveArea(ctx, 'importar extrato'),
+        isA<BankImportScreen>(),
       );
     });
 

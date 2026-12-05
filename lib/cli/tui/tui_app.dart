@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:bestfin/cli/tui/context.dart';
 import 'package:bestfin/cli/tui/screens/accounts_screen.dart';
 import 'package:bestfin/cli/tui/screens/backup_screen.dart';
+import 'package:bestfin/cli/tui/screens/bank_import_screen.dart';
 import 'package:bestfin/cli/tui/screens/base.dart';
 import 'package:bestfin/cli/tui/screens/budgets_screen.dart';
 import 'package:bestfin/cli/tui/screens/cashflow_screen.dart';
@@ -121,6 +122,11 @@ class TuiApp {
       'Importar PDF',
       'faturas e comprovantes de banco',
       PdfImportScreen.new,
+    ),
+    TuiEntry(
+      'Importar extrato',
+      'OFX ou CSV do banco, com deduplicação',
+      BankImportScreen.new,
     ),
     TuiEntry(
       'Backup e dados',

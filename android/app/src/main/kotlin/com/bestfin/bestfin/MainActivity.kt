@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -23,6 +24,18 @@ class MainActivity: FlutterFragmentActivity() {
     private val SHARED_DIR = "shared_intake"
     private val MAX_SHARED_FILES = 10
     private val STALE_FILE_AGE_MS = 24L * 60L * 60L * 1000L
+
+    // Extratos (task 87): tipos com que apps de banco/arquivos costumam
+    // compartilhar OFX e CSV, normalizados antes de chegar ao Dart.
+    private val OFX_MIME = "application/x-ofx"
+    private val CSV_MIME = "text/csv"
+    private val OFX_MIME_TYPES = setOf(
+        "application/x-ofx", "application/ofx", "application/vnd.intu.qfx", "application/x-qfx",
+    )
+    private val CSV_MIME_TYPES = setOf(
+        "text/csv", "text/comma-separated-values", "application/csv", "text/x-csv",
+    )
+    private val GENERIC_MIME_TYPES = setOf("application/octet-stream", "text/plain")
 
     private var shareChannel: MethodChannel? = null
     private var dartReady = false
@@ -100,8 +113,8 @@ class MainActivity: FlutterFragmentActivity() {
             val copied = mutableListOf<Map<String, String>>()
             for (uri in uris) {
                 if (copied.size >= MAX_SHARED_FILES) break
-                val mimeType = resolveMimeType(uri, fallbackType) ?: continue
-                if (!isSupportedMimeType(mimeType)) continue
+                val resolved = resolveMimeType(uri, fallbackType) ?: continue
+                val mimeType = normalizeMimeType(uri, resolved) ?: continue
                 val file = copyToCache(uri, mimeType) ?: continue
                 copied.add(
                     mapOf(
@@ -169,14 +182,42 @@ class MainActivity: FlutterFragmentActivity() {
         return (fromResolver ?: fallbackType)?.lowercase()
     }
 
-    private fun isSupportedMimeType(mimeType: String): Boolean {
-        return mimeType == "application/pdf" || mimeType.startsWith("image/")
+    /**
+     * MimeType aceito pelo intake, ou null. PDF e imagens passam como vieram;
+     * extratos OFX/CSV (task 87) chegam com tipos variados — inclusive
+     * genéricos, decididos pela extensão do nome — e são normalizados em
+     * `application/x-ofx` ou `text/csv`. O nome só é lido aqui, nunca logado.
+     */
+    private fun normalizeMimeType(uri: Uri, mimeType: String): String? {
+        if (mimeType == "application/pdf" || mimeType.startsWith("image/")) return mimeType
+        if (mimeType in OFX_MIME_TYPES) return OFX_MIME
+        if (mimeType in CSV_MIME_TYPES) return CSV_MIME
+        if (mimeType in GENERIC_MIME_TYPES) {
+            val name = displayName(uri)?.lowercase() ?: return null
+            return when {
+                name.endsWith(".ofx") || name.endsWith(".qfx") -> OFX_MIME
+                name.endsWith(".csv") -> CSV_MIME
+                else -> null
+            }
+        }
+        return null
+    }
+
+    private fun displayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        } catch (_: Exception) {
+            null
+        } ?: uri.lastPathSegment
     }
 
     private fun extensionFor(mimeType: String): String {
         MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)?.let { return ".$it" }
         return when {
             mimeType == "application/pdf" -> ".pdf"
+            mimeType == OFX_MIME -> ".ofx"
+            mimeType == CSV_MIME -> ".csv"
             mimeType.startsWith("image/") -> ".img"
             else -> ".bin"
         }

@@ -342,6 +342,19 @@ class BankImportNotifier extends Notifier<BankImportState> {
     state = state.copyWith(rows: rows);
   }
 
+  /// Substitui descrição, data e valor da linha [index] por [edited]. Retorna
+  /// a mensagem de erro quando a edição é inválida (nada muda), ou `null`.
+  String? updateEntry(int index, BankStatementEntry edited) {
+    final rows = [...state.rows];
+    if (index < 0 || index >= rows.length) return null;
+    final entry = edited.copyWith(description: edited.description.trim());
+    final problem = validateEditedStatementEntry(entry, DateTime.now());
+    if (problem != null) return problem;
+    rows[index] = rows[index].copyWith(entry: entry);
+    state = state.copyWith(rows: rows);
+    return null;
+  }
+
   /// Grava as linhas selecionadas (tudo-ou-nada). Retorna quantas entraram.
   Future<int> commit() async {
     final destination = state.destination;

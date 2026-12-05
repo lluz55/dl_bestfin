@@ -60,3 +60,55 @@ class SharedIntakeDecision {
     );
   }
 }
+
+/// Para onde um lote liberado é encaminhado.
+enum SharedIntakeTarget {
+  /// Importação de PDF/comprovante (`/pdf-import`).
+  receipts,
+
+  /// Importação de extrato OFX/CSV (`/bank-import`), que lê um arquivo por
+  /// vez.
+  statement,
+}
+
+/// Divisão de um lote liberado entre os fluxos de importação.
+///
+/// PDFs e imagens têm prioridade: se o lote tem algum, ele vai para a
+/// importação de comprovantes e os extratos do mesmo lote são descartados
+/// (misturar os dois fluxos num único compartilhamento não é suportado).
+/// Só com extratos, o primeiro abre a importação de extrato e os demais são
+/// descartados. Os descartados devem ter os temporários apagados.
+class SharedIntakeRoute {
+  const SharedIntakeRoute({
+    required this.target,
+    required this.files,
+    required this.discarded,
+  });
+
+  final SharedIntakeTarget target;
+  final List<SharedFile> files;
+  final List<SharedFile> discarded;
+
+  static SharedIntakeRoute of(List<SharedFile> files) {
+    final receipts = [
+      for (final file in files)
+        if (!file.isStatement) file,
+    ];
+    final statements = [
+      for (final file in files)
+        if (file.isStatement) file,
+    ];
+    if (receipts.isNotEmpty || statements.isEmpty) {
+      return SharedIntakeRoute(
+        target: SharedIntakeTarget.receipts,
+        files: receipts,
+        discarded: statements,
+      );
+    }
+    return SharedIntakeRoute(
+      target: SharedIntakeTarget.statement,
+      files: [statements.first],
+      discarded: statements.sublist(1),
+    );
+  }
+}

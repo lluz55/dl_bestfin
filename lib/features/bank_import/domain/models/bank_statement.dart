@@ -73,6 +73,20 @@ class BankStatementEntry {
 
   /// Identificador do lançamento no banco (OFX `FITID`), quando existe.
   final String? fitId;
+
+  BankStatementEntry copyWith({
+    DateTime? date,
+    String? description,
+    int? amountCents,
+  }) {
+    return BankStatementEntry(
+      date: date ?? this.date,
+      description: description ?? this.description,
+      amountCents: amountCents ?? this.amountCents,
+      type: type,
+      fitId: fitId,
+    );
+  }
 }
 
 /// Resultado da leitura de um arquivo de extrato.
@@ -183,4 +197,26 @@ class BankStatementCollector {
       isCreditCard: isCreditCard,
     );
   }
+}
+
+/// Valida um lançamento editado na revisão com as mesmas regras da leitura
+/// do arquivo. Retorna a mensagem do primeiro problema, ou `null` se válido.
+String? validateEditedStatementEntry(BankStatementEntry entry, DateTime now) {
+  final description = entry.description.trim();
+  if (description.isEmpty) return 'Informe a descrição.';
+  if (description.length > kBankImportMaxDescriptionLength) {
+    return 'A descrição pode ter no máximo '
+        '$kBankImportMaxDescriptionLength caracteres.';
+  }
+  if (description.runes.any((r) => r < 0x20 || r == 0x7F)) {
+    return 'A descrição tem caracteres inválidos.';
+  }
+  if (entry.amountCents <= 0) return 'O valor precisa ser maior que zero.';
+  if (entry.amountCents > kBankImportMaxAmountCents) {
+    return 'Valor acima do limite aceito.';
+  }
+  if (!isBankImportDateInRange(entry.date, now)) {
+    return 'Data fora da faixa aceita (2000 até um ano à frente).';
+  }
+  return null;
 }

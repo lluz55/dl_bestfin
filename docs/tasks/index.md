@@ -86,7 +86,7 @@ timestamp: 2026-12-05T00:00:00Z
 | 84 | [Lote de performance, UX e design (nov/2026)](84-lote-perf-ux-design-nov-2026.md) | 🔄 | 21/22 |
 | 85 | [Busca de transações (texto), filtros salvos e busca global](85-busca-transacoes-e-global.md) | 🔄 | 15/16 |
 | 86 | [Regras de categorização do usuário](86-regras-categorizacao-usuario.md) | 🔄 | 19/20 |
-| 87 | [Importação de extrato OFX e CSV bancário com deduplicação](87-importacao-ofx-csv-dedup.md) | 🔄 | 15/19 |
+| 87 | [Importação de extrato OFX e CSV bancário com deduplicação](87-importacao-ofx-csv-dedup.md) | 🔄 | 19/20 |
 | 88 | [Melhorias pós-revisão: refatoração, segurança (lote 2) e ajustes](88-melhorias-pos-revisao.md) | ✅ | 18/18 |
 
 **Observações:**

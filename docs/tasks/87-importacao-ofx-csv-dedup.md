@@ -4,9 +4,9 @@ id: "87"
 title: "Importação de extrato OFX e CSV bancário com deduplicação"
 description: "Importar extratos de conta e de cartão em OFX (SGML 1.x e XML 2.x) e CSV bancário com mapeamento de colunas, validação rigorosa, deduplicação por FITID/hash e por semelhança, revisão obrigatória e gravação tudo-ou-nada."
 tags: [feature, importação, ofx, csv, deduplicação, extrato]
-timestamp: 2026-11-29T00:00:00Z
+timestamp: 2026-12-05T00:00:00Z
 status: in_progress
-progress: 15/19
+progress: 19/20
 ---
 
 ## 1. Objetivo
@@ -77,10 +77,11 @@ escolhe o arquivo e o destino, revisa e confirma.
 - [x] Ponto de entrada em Mais › Automação e na busca global
 
 ### Pendências
-- [ ] Testes (parsers OFX/CSV com arquivos reais de bancos, dedup, commit) e validação manual em Android e Linux
-- [ ] Intake de "Compartilhar para o BestFin" para `.ofx`/`.csv` (exige `intent-filter` no manifesto, filtro de MIME na `MainActivity` e ajuste da política de intake)
-- [ ] Atalho na tela "Importar PDF" e suporte no CLI/TUI
-- [ ] Edição de descrição/data/valor por linha na revisão; encoding Windows-1252 completo (hoje Latin-1)
+- [x] Testes de ponta a ponta (`commit_bank_import_test`): OFX SGML em CP-1252 e CSV no layout de bancos brasileiros (dados fictícios), gravação, partida dobrada, reimportação marcada como "já importado", linha editada e destino cartão
+- [ ] Testes com **arquivos reais** exportados pelos bancos do dono (anonimizados) e validação manual em Android e Linux — depende do dono
+- [x] Intake de "Compartilhar para o BestFin" para `.ofx`/`.csv`: `intent-filter` com os tipos de OFX/CSV e `application/octet-stream`; a `MainActivity` normaliza em `application/x-ofx`/`text/csv` (genéricos só pela extensão do nome); `SharedIntakeRoute` manda um extrato sozinho para `/bank-import` (lotes mistos: comprovantes primeiro, extratos descartados)
+- [x] Atalho "Tem o extrato em OFX ou CSV?" na tela "Importar PDF" e tela "Importar extrato" na TUI (mapeamento CSV automático, regras, deduplicação, gravação tudo-ou-nada)
+- [x] Edição de descrição/data/valor por linha na revisão (`EditStatementEntrySheet`, mesmo `externalId`); fallback de encoding em Windows-1252 completo (`decodeWindows1252`)
 
 ## 5. Arquivos
 

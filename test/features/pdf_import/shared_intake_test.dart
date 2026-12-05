@@ -20,6 +20,16 @@ const _pdf = SharedFile(
   mimeType: 'application/pdf',
 );
 
+const _ofx = SharedFile(
+  path: '/cache/shared_intake/extrato.ofx',
+  mimeType: kSharedOfxMimeType,
+);
+
+const _csv = SharedFile(
+  path: '/cache/shared_intake/extrato.csv',
+  mimeType: kSharedCsvMimeType,
+);
+
 class _FakeSharedContentService implements SharedContentService {
   _FakeSharedContentService({this.initial = const <SharedFile>[]});
 
@@ -184,6 +194,47 @@ void main() {
 
       expect(navigated, isEmpty);
       expect(discarded, isEmpty);
+    });
+
+    test('extrato compartilhado sozinho abre a importação de extrato', () async {
+      buildContainer();
+      container.read(onboardingCompletedProvider.notifier).set(true);
+      await container.read(sharedIntakeProvider.notifier).start();
+
+      service.emit(const [_ofx, _csv]);
+      await pumpEventQueue();
+
+      expect(navigated, hasLength(1));
+      expect(navigated.single.single.path, _ofx.path);
+      expect(discarded.map((file) => file.path), [_csv.path]);
+    });
+
+    test('lote misto vai para comprovantes e descarta os extratos', () async {
+      buildContainer();
+      container.read(onboardingCompletedProvider.notifier).set(true);
+      await container.read(sharedIntakeProvider.notifier).start();
+
+      service.emit(const [_ofx, _pdf]);
+      await pumpEventQueue();
+
+      expect(navigated.single.map((file) => file.path), [_pdf.path]);
+      expect(discarded.map((file) => file.path), [_ofx.path]);
+    });
+  });
+
+  group('SharedIntakeRoute', () {
+    test('só comprovantes', () {
+      final route = SharedIntakeRoute.of(const [_file, _pdf]);
+      expect(route.target, SharedIntakeTarget.receipts);
+      expect(route.files, hasLength(2));
+      expect(route.discarded, isEmpty);
+    });
+
+    test('só extratos: o primeiro abre, os demais são descartados', () {
+      final route = SharedIntakeRoute.of(const [_csv, _ofx]);
+      expect(route.target, SharedIntakeTarget.statement);
+      expect(route.files.single.path, _csv.path);
+      expect(route.discarded.single.path, _ofx.path);
     });
   });
 }

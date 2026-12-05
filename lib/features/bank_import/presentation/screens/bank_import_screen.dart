@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -15,11 +16,17 @@ import 'package:bestfin/features/bank_import/domain/models/bank_import_row.dart'
 import 'package:bestfin/features/bank_import/domain/models/bank_statement.dart';
 import 'package:bestfin/features/bank_import/presentation/providers/bank_import_provider.dart';
 import 'package:bestfin/features/bank_import/presentation/widgets/csv_mapping_editor.dart';
+import 'package:bestfin/features/pdf_import/data/share/shared_content_service.dart';
+import 'package:bestfin/features/pdf_import/domain/models/shared_file.dart';
 
 /// Importação de extrato bancário (OFX ou CSV): escolher arquivo → ajustar
 /// mapeamento (CSV) → escolher conta/cartão de destino → revisão.
 class BankImportScreen extends ConsumerStatefulWidget {
-  const BankImportScreen({super.key});
+  const BankImportScreen({super.key, this.sharedFile});
+
+  /// Extrato recebido via "Compartilhar para o BestFin": é lido ao abrir a
+  /// tela e o temporário é apagado em seguida.
+  final SharedFile? sharedFile;
 
   @override
   ConsumerState<BankImportScreen> createState() => _BankImportScreenState();
@@ -27,6 +34,40 @@ class BankImportScreen extends ConsumerStatefulWidget {
 
 class _BankImportScreenState extends ConsumerState<BankImportScreen> {
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final shared = widget.sharedFile;
+    if (shared != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_loadShared(shared));
+      });
+    }
+  }
+
+  Future<void> _loadShared(SharedFile shared) async {
+    setState(() => _busy = true);
+    try {
+      final source = File(shared.path);
+      if (await source.length() > kBankImportMaxBytes) {
+        _showSnack('O arquivo é grande demais (máximo de 5 MB).');
+        return;
+      }
+      final bytes = await source.readAsBytes();
+      if (!mounted) return;
+      final name = shared.mimeType == kSharedOfxMimeType
+          ? 'extrato.ofx'
+          : 'extrato.csv';
+      ref.read(bankImportProvider.notifier).loadFile(name, bytes);
+    } catch (_) {
+      if (mounted) _showSnack('Não foi possível ler o arquivo compartilhado.');
+    } finally {
+      // O conteúdo já está em memória: o temporário não é mais necessário.
+      await deleteSharedFiles([shared.path]);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   static bool get _isMobile =>
       !kIsWeb &&

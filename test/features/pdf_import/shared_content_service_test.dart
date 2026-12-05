@@ -128,17 +128,26 @@ void main() {
   });
 
   group('parseSharedFiles', () {
-    test('aceita imagem e PDF e rejeita o resto', () {
+    test('aceita imagem, PDF e extratos normalizados e rejeita o resto', () {
       final files = parseSharedFiles(<Object?>[
         {'path': '/a.png', 'mimeType': 'image/png'},
         {'path': '/b.pdf', 'mimeType': 'application/pdf'},
+        {'path': '/d.ofx', 'mimeType': kSharedOfxMimeType},
+        {'path': '/e.csv', 'mimeType': kSharedCsvMimeType},
+        {'path': '/f.txt', 'mimeType': 'text/plain'},
         {'path': '/c.pdf', 'mimeType': 'application/zip'},
         {'path': 42, 'mimeType': 'image/png'},
         'não é mapa',
         null,
       ]);
 
-      expect(files.map((file) => file.path), ['/a.png', '/b.pdf']);
+      expect(files.map((file) => file.path), [
+        '/a.png',
+        '/b.pdf',
+        '/d.ofx',
+        '/e.csv',
+      ]);
+      expect(files.where((file) => file.isStatement), hasLength(2));
     });
 
     test('resposta que não é lista devolve vazio', () {

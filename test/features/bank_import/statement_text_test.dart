@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:bestfin/features/bank_import/domain/models/bank_statement.dart';
@@ -65,6 +66,32 @@ void main() {
         () => decodeStatementBytes(big),
         throwsA(isA<BankImportException>()),
       );
+    });
+
+    test('UTF-8 válido é lido como UTF-8', () {
+      final bytes = Uint8List.fromList(utf8.encode('Padaria São João'));
+      expect(decodeStatementBytes(bytes), 'Padaria São João');
+    });
+
+    test('bytes não UTF-8 caem para Windows-1252', () {
+      // "Café – €10 “x”" em Windows-1252.
+      final bytes = Uint8List.fromList([
+        0x43, 0x61, 0x66, 0xE9, 0x20, 0x96, 0x20, 0x80, 0x31, 0x30, //
+        0x20, 0x93, 0x78, 0x94,
+      ]);
+      expect(decodeStatementBytes(bytes), 'Café – €10 “x”');
+    });
+  });
+
+  group('decodeWindows1252', () {
+    test('coincide com Latin-1 fora da faixa 0x80–0x9F', () {
+      final bytes = [for (var b = 0x20; b < 0x80; b++) b, 0xA0, 0xC7, 0xFF];
+      expect(decodeWindows1252(bytes), latin1.decode(bytes));
+    });
+
+    test('mapeia a faixa 0x80–0x9F e preserva bytes indefinidos', () {
+      expect(decodeWindows1252([0x80, 0x85, 0x8A, 0x9F]), '€…ŠŸ');
+      expect(decodeWindows1252([0x81, 0x8D]).codeUnits, [0x81, 0x8D]);
     });
   });
 }

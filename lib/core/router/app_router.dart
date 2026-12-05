@@ -496,7 +496,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/bank-import',
             pageBuilder: (context, state) =>
-                _page(context, const BankImportScreen()),
+                _page(
+                  context,
+                  BankImportScreen(sharedFile: state.extra as SharedFile?),
+                ),
           ),
           GoRoute(
             path: '/bank-import/review',
