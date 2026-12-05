@@ -57,7 +57,7 @@ apontadas na revisão. Cada subitem é um commit separado na branch
 - [x] 4d. `.github/workflows/ci.yml` com analyze + test via `nix develop .#ci -c`.
 - [x] 4e. Caminho do banco do `syncd` investigado e corrigido/documentado.
 - [ ] 4f. Proposta de banco cifrado no desktop escrita (abaixo).
-- [ ] 5a. `scripts/` sem `avoid_print`/`unintended_html_in_doc_comment`/`use_null_aware_elements`.
+- [x] 5a. `scripts/` sem `avoid_print`/`unintended_html_in_doc_comment`/`use_null_aware_elements`.
 - [x] 5b. Helper de teste de migração reutilizável.
 - [x] 5b. Teste da migração nova usa o helper.
 - [ ] `nix develop -c flutter analyze` sem aumento de issues em relação ao baseline.

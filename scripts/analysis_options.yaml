@@ -1,0 +1,8 @@
+# Scripts de linha de comando (release, chaves): a saída no terminal é o
+# próprio resultado, então `print` é intencional aqui. O resto das regras do
+# projeto continua valendo.
+include: ../analysis_options.yaml
+
+linter:
+  rules:
+    avoid_print: false
