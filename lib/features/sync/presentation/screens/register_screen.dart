@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/features/sync/presentation/providers/sync_provider.dart';
+import 'package:bestfin/features/sync/presentation/widgets/confirm_identity_change_dialog.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -17,6 +18,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   String? _error;
 
   Future<void> _create() async {
+    if (!await confirmIdentityChange(context, ref) || !mounted) return;
     setState(() {
       _loading = true;
       _error = null;

@@ -7,6 +7,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/presentation/providers/sync_provider.dart';
+import 'package:bestfin/features/sync/presentation/widgets/confirm_identity_change_dialog.dart';
 
 class QrScannerScreen extends ConsumerStatefulWidget {
   const QrScannerScreen({super.key});
@@ -58,6 +59,14 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
       _error = null;
     });
     unawaited(_controller.stop());
+
+    if (!await confirmIdentityChange(context, ref)) {
+      if (!mounted) return;
+      setState(() => _processing = false);
+      await _controller.start();
+      return;
+    }
+    if (!mounted) return;
 
     try {
       await ref.read(nostrSyncServiceProvider).importIdentity(secret);

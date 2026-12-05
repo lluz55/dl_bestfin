@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/features/sync/data/services/sync_identity_parser.dart';
 import 'package:bestfin/features/sync/presentation/providers/sync_provider.dart';
+import 'package:bestfin/features/sync/presentation/widgets/confirm_identity_change_dialog.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -27,6 +28,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _import() async {
     if (!_formKey.currentState!.validate()) return;
+    if (!await confirmIdentityChange(context, ref) || !mounted) return;
     setState(() {
       _loading = true;
       _error = null;

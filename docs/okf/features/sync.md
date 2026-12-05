@@ -115,6 +115,23 @@ formato legado (payload ou 24 palavras). Scanner/importador usam
 validação de checksum bech32/BIP39) — QRs antigos continuam funcionando. Ver
 [[tasks/80-sync-qr-pairing-compat]].
 
+## Troca de identidade
+
+Criar, importar (nsec/24 palavras) ou escanear um QR **com uma identidade já
+ativa** passa por `confirmIdentityChange`
+(`presentation/widgets/confirm_identity_change_dialog.dart`): o diálogo avisa
+que o aparelho deixa de sincronizar com a identidade atual, que os dados locais
+serão enviados para a nova (backfill por pubkey) e que sem o backup da chave
+atual não há volta. Sem identidade (primeiro pareamento) não pergunta nada. A
+TUI pede a mesma confirmação ao criar e ao importar.
+
+## Merge no pull
+
+Cada tipo de entidade tem um merger em `data/mergers/` (`RemoteMerger`); a
+ordem de aplicação é a tabela `kSyncMergeOrder` em `sync_merge_order.dart`,
+que documenta o motivo de cada nível (FKs). Tipo novo sincronizado = merger
+novo + entrada nessa tabela.
+
 ## Modelo de Dados (Nostr)
 
 - **Kind 30078** (NIP-78, "application-specific data", replaceable por `d`-tag).

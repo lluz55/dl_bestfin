@@ -50,7 +50,7 @@ apontadas na revisão. Cada subitem é um commit separado na branch
 - [x] 3b. Cálculos fora do `build` (domínio/providers); testes de dashboard passam sem mudar asserts.
 - [x] 4a. Bloqueio por PIN funciona sem `local_auth` (fallback PIN de 4 dígitos).
 - [x] 4a. Configurações oferecem o bloqueio por PIN quando não há biometria.
-- [ ] 4b. Diálogo de confirmação antes de trocar a identidade de sync.
+- [x] 4b. Diálogo de confirmação antes de trocar a identidade de sync.
 - [ ] 4c. Coluna `installment_plans.updated_at` + migração v27.
 - [ ] 4c. Teste de migração v26 → v27.
 - [ ] 4c. Merge de sync usa `updated_at` (LWW) com fallback para payload antigo.

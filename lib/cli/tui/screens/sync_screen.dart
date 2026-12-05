@@ -271,6 +271,15 @@ class SyncScreen extends Screen {
           Term.writeln();
           Term.pause();
         case 1:
+          // Mesma confirmação da GUI (confirmIdentityChange): trocar a
+          // identidade desliga este banco dos aparelhos da identidade atual.
+          if (identity != null &&
+              !Term.confirm(
+                'Já existe uma identidade. Substituir? Este banco deixa de '
+                'sincronizar com os aparelhos da identidade atual.',
+              )) {
+            return;
+          }
           final raw = Term.input(
             'nsec1…, frase de 24 palavras ou código BESTFIN:1:…',
             allowEmpty: false,
