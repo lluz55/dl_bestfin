@@ -4,8 +4,8 @@ title: "Melhorias pós-revisão (nov/2026) — refatoração, segurança (lote 2
 description: "Quebra do sync_service e do dashboard_screen sem mudar comportamento, pendências de segurança do lote 2 da tarefa 81 (PIN sem biometria, confirmação ao trocar identidade, updatedAt em installment_plans, CI, caminho do banco do syncd, proposta de banco cifrado no desktop) e limpeza de lints dos scripts e helper de teste de migração."
 tags: [refactor, sync, dashboard, seguranca, pin, ci, drift, migration, syncd]
 timestamp: 2026-12-05T00:00:00Z
-status: in_progress
-progress: 0/18
+status: completed
+progress: 18/18
 ---
 
 ## Descrição
@@ -109,8 +109,8 @@ caminho na GUI e na CLI) entra no escopo?
 - [x] 5a. `scripts/` sem `avoid_print`/`unintended_html_in_doc_comment`/`use_null_aware_elements`.
 - [x] 5b. Helper de teste de migração reutilizável.
 - [x] 5b. Teste da migração nova usa o helper.
-- [ ] `nix develop -c flutter analyze` sem aumento de issues em relação ao baseline.
-- [ ] `nix develop -c flutter test` completo.
+- [x] `nix develop -c flutter analyze` sem aumento de issues em relação ao baseline (338/8 warnings → 329/8 warnings; nenhum issue novo).
+- [x] `nix develop -c flutter test` completo (659 testes passando; o teste de desempenho de `detectSpendingAnomalies` (≤ 200 ms) oscilou para 203 ms numa rodada sob carga e passou em isolado e na rodada seguinte).
 
 ## Validação
 

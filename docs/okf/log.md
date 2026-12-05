@@ -1,5 +1,8 @@
 # BestFin OKF — Update Log
 
+## 2026-12-05
+* **Update** (task 88): `features/security.md` — bloqueio só com PIN e `appLockEnabledProvider`; `features/sync.md` — troca de identidade com confirmação e mergers por entidade (`kSyncMergeOrder`); `architecture/drift-patterns.md` — schema v27 e procedimento de teste de migração (`MigrationTestDb`); `features/installments.md` — LWW por `updatedAt`; `features/tui.md` — banco do `syncd`; `development/environment.md` — CI.
+
 ## 2026-11-29
 * **Creation**: Conceitos `features/search.md` (task 85), `features/categorization-rules.md` (task 86) e `features/bank-import.md` (task 87).
 * **Update**: `architecture/drift-patterns.md` — schema v26 (`categorization_rules`, `transactions.externalId`); `features/sync.md` — entidade `categorization_rule` e campo `external_id`.

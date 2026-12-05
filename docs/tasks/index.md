@@ -3,7 +3,7 @@ type: Task Index
 title: "BestFin — Índice de Tarefas"
 description: "Status e progresso de todas as tarefas do projeto. Consultar antes de iniciar qualquer implementação (Passo 3 do protocolo OKF)."
 tags: [bestfin, tasks, tracking]
-timestamp: 2026-11-29T00:00:00Z
+timestamp: 2026-12-05T00:00:00Z
 ---
 
 # Índice de Tarefas
@@ -87,6 +87,7 @@ timestamp: 2026-11-29T00:00:00Z
 | 85 | [Busca de transações (texto), filtros salvos e busca global](85-busca-transacoes-e-global.md) | 🔄 | 13/15 |
 | 86 | [Regras de categorização do usuário](86-regras-categorizacao-usuario.md) | 🔄 | 16/19 |
 | 87 | [Importação de extrato OFX e CSV bancário com deduplicação](87-importacao-ofx-csv-dedup.md) | 🔄 | 15/19 |
+| 88 | [Melhorias pós-revisão: refatoração, segurança (lote 2) e ajustes](88-melhorias-pos-revisao.md) | ✅ | 18/18 |
 
 **Observações:**
 * Tarefas 57–60 criadas em 2026-09-05 a partir do plano de paridade UI↔TUI: a
@@ -123,6 +124,11 @@ timestamp: 2026-11-29T00:00:00Z
   categorização e importação OFX/CSV (schema v26). Implementadas com
   `flutter analyze` sem erros; faltam os testes e a verificação manual em
   runtime (migration v26, fontes empacotadas, desfazer exclusão).
+* Tarefa 88 criada em 2026-12-05: lote 2 da 81 (PIN sem biometria,
+  confirmação de troca de identidade, `installment_plans.updatedAt` / schema
+  v27, CI, caminho do banco do `syncd`) e refatoração do `sync_service` e do
+  `dashboard_screen`. O banco cifrado no desktop ficou como **proposta** na
+  própria tarefa, aguardando decisão.
 * Os números 18, 25 e 26 não existem (tarefas nunca criadas ou absorvidas por outras).
 * Existem dois arquivos com o número 47; o segundo é referenciado como **47b**.
 * Tarefas 29, 30 e 32 estão com todos os checkboxes marcados mas `status: in_progress`
