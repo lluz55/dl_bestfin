@@ -34,7 +34,7 @@ void main() {
     final db = mdb.open();
     addTearDown(db.close);
 
-    expect(await userVersion(db), 27);
+    expect(await userVersion(db), db.schemaVersion);
     expect(await columnNames(db, 'installment_plans'), contains('updated_at'));
     expect(
       await indexNames(db),

@@ -97,28 +97,40 @@ void main() {
     },
   );
 
-  test('TUI rejeita banco SQLite inválido sem modificá-lo', () async {
-    final tmp = Directory.systemTemp.createTempSync('bestfin_invalid_db_test');
-    addTearDown(() => tmp.deleteSync(recursive: true));
-    final dbFile = File('${tmp.path}/bestfin.sqlite');
-    dbFile.writeAsBytesSync(<int>[
-      ...('SQLite format 3\u0000').codeUnits,
-      0,
-      1,
-      2,
-      3,
-    ]);
-    final before = dbFile.readAsBytesSync();
+  test(
+    'TUI põe banco SQLite inválido em quarentena, preservando os bytes',
+    () async {
+      final tmp = Directory.systemTemp.createTempSync(
+        'bestfin_invalid_db_test',
+      );
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final dbFile = File('${tmp.path}/bestfin.sqlite');
+      dbFile.writeAsBytesSync(<int>[
+        ...('SQLite format 3\u0000').codeUnits,
+        0,
+        1,
+        2,
+        3,
+      ]);
+      final before = dbFile.readAsBytesSync();
 
-    final code = await runCli(['tui', '--db', dbFile.path]);
+      // Sem terminal interativo a TUI não abre; o que importa aqui é o destino
+      // do arquivo inválido (quarentena da task 64, `quarantineInvalidDatabase`).
+      await runCli(['tui', '--db', dbFile.path]);
 
-    expect(code, 1);
-    expect(
-      dbFile.readAsBytesSync(),
-      before,
-      reason: 'um banco inválido deve ser preservado para recuperação',
-    );
-  });
+      final quarantined = tmp
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.contains('bestfin.sqlite.corrupt-'))
+          .toList();
+      expect(quarantined, hasLength(1));
+      expect(
+        quarantined.single.readAsBytesSync(),
+        before,
+        reason: 'um banco inválido deve ser preservado para recuperação',
+      );
+    },
+  );
 
   test('`bestfin sync` com banco inexistente sai com 1', () async {
     final code = await runCli([

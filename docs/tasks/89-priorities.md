@@ -173,7 +173,7 @@ Detalhe:
 - `entityType: 'priority'` em `_isSupportedEntity`.
 - Backfill: adicionar loop de prioridades em `_ensureBackfill` (o método real
   é esse; não existe `_exportSnapshot`).
-- Pull: `case 'priority'` no dispatch → `_mergePriorityFromRemote`:
+- Pull: `PriorityMerger` (`sync/data/mergers/priority_merger.dart`, nível 1 de `kSyncMergeOrder`):
   - last-write-wins por `updatedAt`;
   - `is_deleted` → ler lembrete, cancelar notificação no SO e deletar;
   - FKs via `_fkOrNull`; categorias via batch cru (sem enqueue).
