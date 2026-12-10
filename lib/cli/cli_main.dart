@@ -25,6 +25,7 @@ import 'package:bestfin/cli/ocr_dump.dart';
 import 'package:bestfin/cli/nl_parser.dart';
 import 'package:bestfin/cli/parse_result.dart';
 import 'package:bestfin/cli/syncd_identity.dart';
+import 'package:bestfin/cli/syncd_keys.dart';
 import 'package:bestfin/cli/sync_daemon.dart';
 import 'package:bestfin/cli/system_one_transaction_refiner.dart';
 import 'package:bestfin/cli/tui/context.dart';
@@ -107,6 +108,12 @@ Future<int> runCli(List<String> args) async {
       return _runSyncOnce(dbOverride: dbOverride, extra: phraseParts);
     case 'syncd':
       return _runSyncDaemon(
+        dbOverride: dbOverride,
+        keyFile: keyFileOverride,
+        extra: phraseParts,
+      );
+    case 'pair':
+      return _runPair(
         dbOverride: dbOverride,
         keyFile: keyFileOverride,
         extra: phraseParts,
@@ -368,6 +375,32 @@ Future<int> _runSyncDaemon({
   String? keyFile,
   List<String> extra = const [],
 }) async {
+  // `bestfin syncd accept` (task 90): grava a identidade no key-file.
+  if (extra.isNotEmpty && extra.first == 'accept') {
+    var force = false;
+    var fromApp = false;
+    final rest = <String>[];
+    for (final a in extra.skip(1)) {
+      if (a == '--force') {
+        force = true;
+      } else if (a == '--from-app') {
+        fromApp = true;
+      } else {
+        rest.add(a);
+      }
+    }
+    if (rest.length > (fromApp ? 0 : 1)) {
+      stderr.writeln('syncd accept: argumentos demais: ${rest.join(' ')}');
+      return 2;
+    }
+    return runSyncdAccept(
+      keyFile: keyFile,
+      key: rest.isEmpty ? null : rest.first,
+      force: force,
+      loadAppPayload: fromApp ? () => _loadAppPairingPayload(dbOverride) : null,
+    );
+  }
+
   // `--key-file` já foi consumido pelo parser global (que também atende a
   // TUI); ainda aceitamos a forma posicional em [extra] para chamadas
   // antigas/compatibilidade.
@@ -390,6 +423,62 @@ Future<int> _runSyncDaemon({
   final dbPath = resolveBestfinDbPath(override: dbOverride);
   if (!_ensureDbFile(dbPath)) return 1;
   return runSyncDaemon(db: _openDb(dbPath), keyFile: keyFile);
+}
+
+/// `bestfin pair` — QR/código de pareamento (task 90). A identidade vem do
+/// key-file indicado, do `syncd` desta máquina ou do app Linux/TUI.
+Future<int> _runPair({
+  String? dbOverride,
+  String? keyFile,
+  List<String> extra = const [],
+}) async {
+  var from = PairSource.auto;
+  var showCode = false;
+  for (var i = 0; i < extra.length; i++) {
+    final a = extra[i];
+    if (a == '--code') {
+      showCode = true;
+    } else if (a == '--from' && i + 1 < extra.length) {
+      final v = extra[++i];
+      final match = PairSource.values.where(
+        (s) => s != PairSource.auto && s.name == v,
+      );
+      if (match.isEmpty) {
+        stderr.writeln('pair: --from aceita syncd ou app.');
+        return 2;
+      }
+      from = match.first;
+    } else {
+      stderr.writeln('pair: argumento desconhecido: $a');
+      return 2;
+    }
+  }
+  return runPair(
+    keyFile: keyFile,
+    from: from,
+    showCode: showCode,
+    loadAppPayload: () => _loadAppPairingPayload(dbOverride),
+  );
+}
+
+/// Payload de pareamento da identidade do app Linux/TUI (armazenamento
+/// seguro), ou null se não houver identidade/banco.
+Future<String?> _loadAppPairingPayload(String? dbOverride) async {
+  final dbPath = resolveBestfinDbPath(override: dbOverride);
+  if (!File(dbPath).existsSync()) return null;
+  final db = _openDb(dbPath);
+  final transport = NostrSyncService(db);
+  try {
+    final identity = await transport.loadIdentity();
+    return identity == null ? null : transport.pairingPayload;
+  } catch (_) {
+    return null;
+  } finally {
+    try {
+      await transport.dispose();
+    } catch (_) {}
+    await db.close();
+  }
 }
 
 /// `bestfin keygen` — gera uma identidade nova com raiz `nsec1…`.
@@ -534,6 +623,12 @@ Uso:
   bestfin syncd --key-file <path>           Daemon headless de sync (systemd);
                                             arquivo de chave plano ou SOPS-criptografado
   bestfin keygen                            Gera um keypair nsec1…/npub1… para syncd
+  bestfin syncd accept --key-file <path> [--force] [--from-app]
+                                            Grava no key-file a chave de um dispositivo
+                                            com dados (lida do stdin) ou a do app local
+  bestfin pair [--code] [--from syncd|app] [--key-file <path>]
+                                            QR (e código) para parear outro dispositivo;
+                                            identidade do syncd desta máquina ou do app
   bestfin debug category-backtest           Backtest só-leitura do classificador
                                             de categoria (imprime só agregados)
   bestfin --help                            Mostra esta ajuda

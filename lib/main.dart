@@ -57,6 +57,7 @@ void main(List<String> args) async {
       'sync',
       'syncd',
       'keygen',
+      'pair',
       'help',
       '--help',
       '-h',
