@@ -7,7 +7,7 @@
 Descrição: Implementar sincronização entre dispositivos e funcionalidades de colaboração para casais/famílias.
 
 Subtarefas:
-- [ ] **Sync multi-dispositivo:**
+- [x] **Sync multi-dispositivo:** (entregue via Nostr serverless E2E — tarefas 24, 57, 61, 63, 64, 80; sync de attachments não coberto)
   - Escolher backend: Firebase, Supabase, ou self-hosted
   - Implementar autenticação (email/senha, Google, Apple)
   - Implementar sync incremental do Drift database

@@ -3,12 +3,12 @@ type: Task Index
 title: "BestFin — Índice de Tarefas"
 description: "Status e progresso de todas as tarefas do projeto. Consultar antes de iniciar qualquer implementação (Passo 3 do protocolo OKF)."
 tags: [bestfin, tasks, tracking]
-timestamp: 2026-12-05T00:00:00Z
+timestamp: 2026-12-10T00:00:00Z
 ---
 
 # Índice de Tarefas
 
-**Legenda:** ✅ concluída · 🔄 em andamento · ⬜ não iniciada
+**Legenda:** ✅ concluída · 🔄 em andamento · ⬜ não iniciada · 🗑️ implementada e depois removida
 
 > Protocolo OKF — antes de codar, verifique aqui se já existe tarefa para o
 > trabalho e se ela tem dependências pendentes. Após implementar, atualize o
@@ -31,21 +31,21 @@ timestamp: 2026-12-05T00:00:00Z
 | 12 | [Objetivos Financeiros](12-goals.md) | ✅ | 18/18 |
 | 13 | [Relatórios e Gráficos](13-reports.md) | ✅ | 26/26 |
 | 14 | [Export e Backup](14-export.md) | ✅ | 31/31 |
-| 15 | [Captura de Notificações](15-notifications.md) — removida 2026-07-12 | ✅ | 28/28 |
+| 15 | [Captura de Notificações](15-notifications.md) — **removida** 2026-07-12 | 🗑️ | 28/28 |
 | 16 | [Investimentos e Financiamentos](16-investments-financing.md) | ✅ | 37/37 |
 | 17 | [Gamificação](17-gamification.md) | ✅ | 30/31 |
-| 19 | [Sync Multi-Dispositivo e Colaboração](19-sync-collaboration.md) | ⬜ | 0/2 |
+| 19 | [Sync Multi-Dispositivo e Colaboração](19-sync-collaboration.md) — sync feito (24/57/61/63/64/80); falta colaboração | 🔄 | 1/2 |
 | 20 | [Sankey Diagram (Fluxo de Caixa Visual)](20-sankey-diagram.md) | ✅ | 18/18 |
 | 21 | [Importador de Faturas e Recibos em PDF](21-pdf-statement-receipt-import.md) | ✅ | 18/18 |
 | 22 | [Controles Reais do Dashboard](22-home-real-controls.md) | ✅ | 21/21 |
-| 23 | [Backend de Sincronização (Go + SQLite)](23-backend-sync-server.md) | ✅ | 11/11 |
+| 23 | [Backend de Sincronização (Go + SQLite)](23-backend-sync-server.md) — **removido** 2026-07-04 (substituído por Nostr) | 🗑️ | 11/11 |
 | 24 | [Flutter — Sync Client E2E](24-flutter-sync-client-e2e.md) | ✅ | 8/8 |
 | 27 | [Insights via Template NLG (sem LLM)](27-template-nlg-insights.md) | 🔄 | 4/6 |
 | 28 | [Lançamento Rápido com sugestões estatísticas](28-quick-transaction-entry.md) | 🔄 | 6/7 |
 | 29 | [Orçamento (multi-categorias)](29-envelope-budgeting.md) | ✅ | 26/26 |
-| 30 | [Reconciliação de Contas](30-account-reconciliation.md) | 🔄 | 8/8 |
+| 30 | [Reconciliação de Contas](30-account-reconciliation.md) | ✅ | 8/8 |
 | 31 | [Split de Transações](31-split-transactions.md) | 🔄 | 8/9 |
-| 32 | [Projeção de Fluxo de Caixa (30/60/90 dias)](32-cashflow-projection.md) | 🔄 | 8/8 |
+| 32 | [Projeção de Fluxo de Caixa (30/60/90 dias)](32-cashflow-projection.md) | ✅ | 8/8 |
 | 33 | [Onboarding & Tutorial Inicial](33-onboarding-tutorial.md) | ✅ | 14/14 |
 | 34 | [Padronização Visual de Botões](34-button-standardization.md) | ✅ | 12/12 |
 | 35 | [Lote de Correções UX — Julho 2026](35-ux-fixes-batch-julho.md) | ✅ | 9/9 |
@@ -132,5 +132,6 @@ timestamp: 2026-12-05T00:00:00Z
   própria tarefa, aguardando decisão.
 * Os números 18, 25 e 26 não existem (tarefas nunca criadas ou absorvidas por outras).
 * Existem dois arquivos com o número 47; o segundo é referenciado como **47b**.
-* Tarefas 29, 30 e 32 estão com todos os checkboxes marcados mas `status: in_progress`
-  no frontmatter — confirmar no arquivo individual antes de considerá-las concluídas.
+* 2026-12-10: auditoria índice × código — 30 e 32 fechadas (código presente); 15 e 23
+  marcadas 🗑️ (removidas); 19 reflete o sync Nostr já entregue. A 24 foi feita sobre
+  o backend Go e o sync atual é via Nostr — revisar a descrição.
