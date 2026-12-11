@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/constants/transaction_types.dart';
@@ -26,6 +29,8 @@ import 'package:bestfin/features/installments/presentation/providers/installment
 import 'package:bestfin/features/installments/presentation/screens/installment_wizard_screen.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transactions_provider.dart';
 import 'package:bestfin/features/categorization_rules/domain/usecases/apply_categorization_rules.dart';
+import 'package:bestfin/features/categories/domain/models/category.dart';
+import 'package:bestfin/features/categorization_rules/domain/usecases/suggest_categories.dart';
 import 'package:bestfin/features/categorization_rules/presentation/providers/categorization_rules_provider.dart';
 import 'package:bestfin/features/categorization_rules/presentation/widgets/rule_form_sheet.dart';
 import 'package:bestfin/features/transactions/presentation/providers/possible_duplicates_provider.dart';
@@ -180,6 +185,25 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     _categoryIcon = cat.icon;
   }
 
+  /// Descrição escolhida do autocomplete (já usada antes): sem regra que
+  /// case, preenche a categoria mais usada com essa mesma descrição. Não
+  /// chama setState — quem chama decide.
+  void _applyHistoryCategory() {
+    if (_isEditing || _categoryId != null) return;
+    if (_type == TransactionType.transfer || _splits.isNotEmpty) return;
+    final history = ref.read(categorizedHistoryProvider).value;
+    if (history == null || history.isEmpty) return;
+    final top = _categorySuggestionsFor(
+      history,
+      ref.read(allFlatCategoriesProvider),
+    ).firstOrNull;
+    if (top == null) return;
+    _categoryId = top.id;
+    _categoryName = top.displayName;
+    _categoryColor = top.color;
+    _categoryIcon = top.icon;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -280,19 +304,51 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     super.dispose();
   }
 
-  bool get _canSave {
-    if (_amountInCents <= 0) return false;
+  /// Campos obrigatórios que ainda faltam, na ordem em que aparecem no
+  /// formulário. Vazio quando o formulário pode ser salvo.
+  ///
+  /// Fonte única de verdade da validação: [_canSave] deriva daqui, e o rodapé
+  /// e o atalho Ctrl+Enter usam a lista para dizer o que falta em vez de
+  /// apenas desabilitar o botão.
+  List<String> get _missingFields {
+    final missing = <String>[];
+    if (_amountInCents <= 0) missing.add('valor');
     if (_type != TransactionType.transfer) {
-      if (_descriptionController.text.trim().isEmpty) return false;
-      if (_categoryId == null && _splits.isEmpty) return false;
-      if (_entityId == null) return false;
+      if (_descriptionController.text.trim().isEmpty) missing.add('descrição');
+      if (_categoryId == null && _splits.isEmpty) missing.add('categoria');
+      if (_entityId == null) {
+        missing.add(_type == TransactionType.income ? 'pagador' : 'recebedor');
+      }
     }
-    if (_accountId == null) return false;
+    if (_accountId == null) {
+      missing.add(
+        _type == TransactionType.transfer ? 'conta de origem' : 'conta',
+      );
+    }
     if (_type == TransactionType.transfer) {
-      if (_toAccountId == null) return false;
-      if (_accountId == _toAccountId) return false;
+      if (_toAccountId == null) {
+        missing.add('conta de destino');
+      } else if (_accountId == _toAccountId) {
+        missing.add('contas de origem e destino diferentes');
+      }
     }
-    return true;
+    return missing;
+  }
+
+  bool get _canSave => _missingFields.isEmpty;
+
+  /// Atalho Ctrl+Enter: salva quando o formulário está válido e, quando não
+  /// está, diz o que falta em vez de não fazer nada.
+  void _handleSaveShortcut() {
+    if (_saving) return;
+    final missing = _missingFields;
+    if (missing.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Falta informar: ${missing.join(', ')}.')),
+      );
+      return;
+    }
+    unawaited(_save());
   }
 
   // ── Account helpers ────────────────────────────────────────────────────────
@@ -856,74 +912,82 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       }
     });
 
-    return Scaffold(
-      backgroundColor: cs.surface,
-      appBar: isInModal
-          ? null
-          : AppPageAppBar(
-              title: _isEditing
-                  ? 'Editar Transação'
-                  : (_isCloningState ? 'Duplicar Transação' : 'Nova Transação'),
-              actions: [
-                if (_isEditing) ...[
-                  if (_type != TransactionType.transfer)
-                    IconButton(
-                      icon: const Icon(Icons.rule_rounded),
-                      tooltip: 'Criar regra a partir desta transação',
-                      onPressed: () => showRuleFormSheet(
-                        context,
-                        prefill: RuleFormPrefill(
-                          pattern: _descriptionController.text.trim(),
-                          transactionType: _type.name,
-                          categoryId: _categoryId,
-                        ),
-                      ),
-                    ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    tooltip: 'Excluir transação',
-                    onPressed: () async {
-                      final deleted = await showDeleteTransactionSheet(
-                        context,
-                        ref,
-                        widget.transaction!,
-                      );
-                      if (deleted && context.mounted) context.pop();
-                    },
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.copy_rounded),
-                    tooltip: 'Duplicar transação',
-                    onPressed: () {
-                      setState(() {
-                        _isCloningState = true;
-                        _date = DateTime.now();
-                      });
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Modo de duplicação ativado. Salve para criar uma nova transação.',
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.enter, control: true):
+            _handleSaveShortcut,
+      },
+      child: Scaffold(
+        backgroundColor: cs.surface,
+        appBar: isInModal
+            ? null
+            : AppPageAppBar(
+                title: _isEditing
+                    ? 'Editar Transação'
+                    : (_isCloningState
+                          ? 'Duplicar Transação'
+                          : 'Nova Transação'),
+                actions: [
+                  if (_isEditing) ...[
+                    if (_type != TransactionType.transfer)
+                      IconButton(
+                        icon: const Icon(Icons.rule_rounded),
+                        tooltip: 'Criar regra a partir desta transação',
+                        onPressed: () => showRuleFormSheet(
+                          context,
+                          prefill: RuleFormPrefill(
+                            pattern: _descriptionController.text.trim(),
+                            transactionType: _type.name,
+                            categoryId: _categoryId,
                           ),
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      tooltip: 'Excluir transação',
+                      onPressed: () async {
+                        final deleted = await showDeleteTransactionSheet(
+                          context,
+                          ref,
+                          widget.transaction!,
+                        );
+                        if (deleted && context.mounted) context.pop();
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.copy_rounded),
+                      tooltip: 'Duplicar transação',
+                      onPressed: () {
+                        setState(() {
+                          _isCloningState = true;
+                          _date = DateTime.now();
+                        });
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Modo de duplicação ativado. Salve para criar uma nova transação.',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ],
-              ],
+              ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildHeader(cs, tt),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: cs.outlineVariant.withValues(alpha: 0.3),
             ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildHeader(cs, tt),
-          Divider(
-            height: 1,
-            thickness: 1,
-            color: cs.outlineVariant.withValues(alpha: 0.3),
-          ),
-          Expanded(child: _buildBody(cs, tt)),
-        ],
+            Expanded(child: _buildBody(cs, tt)),
+          ],
+        ),
+        bottomNavigationBar: _buildFooter(cs, tt),
       ),
-      bottomNavigationBar: _buildFooter(cs, tt),
     );
   }
 
@@ -997,31 +1061,64 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     final saveLabel = _isEditing
         ? 'Atualizar'
         : (_isCloningState ? 'Duplicar' : 'Salvar');
+    final missing = _missingFields;
 
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.onClose != null) ...[
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _saving ? null : widget.onClose,
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  label: const Text('Cancelar'),
+            // Resumo do que ainda falta: o botão desabilitado sozinho não diz
+            // qual campo cobrar do usuário.
+            if (missing.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 16,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Falta: ${missing.join(', ')}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: tt.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              flex: 2,
-              child: AppButton(
-                label: saveLabel,
-                icon: Icons.check_rounded,
-                color: activeColor,
-                loading: _saving,
-                onPressed: (_saving || !_canSave) ? null : _save,
-              ),
+            Row(
+              children: [
+                if (widget.onClose != null) ...[
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _saving ? null : widget.onClose,
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      label: const Text('Cancelar'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  flex: 2,
+                  child: AppButton(
+                    label: saveLabel,
+                    icon: Icons.check_rounded,
+                    color: activeColor,
+                    loading: _saving,
+                    onPressed: (_saving || !_canSave) ? null : _save,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -1135,7 +1232,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 transactionType: _type.name,
                 focusNode: _descriptionFocusNode,
                 onSelected: (selection) {
-                  setState(() => _descriptionController.text = selection);
+                  setState(() {
+                    _descriptionController.text = selection;
+                    _applyUserCategorizationRule();
+                    _applyHistoryCategory();
+                  });
                 },
                 onFieldSubmitted: (_) {
                   // Transferência não tem campo de entidade — pula direto para
@@ -1162,12 +1263,85 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       // dividida, o mesmo slot mostra o estado "dividida" do campo.
       if (_type != TransactionType.transfer) ...[
         const SizedBox(height: 16),
-        if (_splits.isEmpty)
-          _buildCategoryButton(cs, tt, activeColor)
-        else
+        if (_splits.isEmpty) ...[
+          _buildCategoryButton(cs, tt, activeColor),
+          _buildCategorySuggestions(cs),
+        ] else
           _buildSplitsField(cs, tt, activeColor),
       ],
     ]);
+  }
+
+  /// Cache de [_categorySuggestionsFor]: recalcula só quando a descrição, o
+  /// tipo ou o histórico mudam — não a cada rebuild do formulário.
+  String? _suggestionsKey;
+  List<CategoryModel> _suggestionsCache = const [];
+
+  List<CategoryModel> _categorySuggestionsFor(
+    List<CategorizedDescription> history,
+    List<CategoryModel> allCats,
+  ) {
+    final key =
+        '${_type.name}|${_descriptionController.text}|'
+        '${identityHashCode(history)}|${identityHashCode(allCats)}';
+    if (key == _suggestionsKey) return _suggestionsCache;
+    final usable = {
+      for (final c in allCats)
+        if (c.type == _type.name && !c.isArchived) c.id: c,
+    };
+    final ids = suggestCategoryIds(
+      history,
+      description: _descriptionController.text,
+      type: _type.name,
+      allowedCategoryIds: usable.keys.toSet(),
+    );
+    _suggestionsKey = key;
+    _suggestionsCache = [for (final id in ids) usable[id]!];
+    return _suggestionsCache;
+  }
+
+  void _selectCategory(CategoryModel cat) {
+    setState(() {
+      _categoryId = cat.id;
+      _categoryName = cat.displayName;
+      _categoryColor = cat.color;
+      _categoryIcon = cat.icon;
+    });
+  }
+
+  /// Sugestões de categoria pelo histórico de descrições parecidas: chips
+  /// abaixo do campo enquanto a transação nova ainda não tem categoria.
+  Widget _buildCategorySuggestions(ColorScheme cs) {
+    if (_isEditing) return const SizedBox.shrink();
+    // Observado mesmo sem chips na tela: mantém o histórico carregado para
+    // o preenchimento ao escolher uma descrição do autocomplete.
+    final history = ref.watch(categorizedHistoryProvider).value;
+    if (_categoryId != null || _descriptionController.text.trim().length < 3) {
+      return const SizedBox.shrink();
+    }
+    if (history == null || history.isEmpty) return const SizedBox.shrink();
+    final suggestions = _categorySuggestionsFor(
+      history,
+      ref.watch(allFlatCategoriesProvider),
+    );
+    if (suggestions.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Icon(Icons.auto_awesome_rounded, size: 16, color: cs.primary),
+          for (final c in suggestions)
+            ActionChip(
+              avatar: CategoryIcon(icon: c.icon, color: c.color, size: 20),
+              label: Text(c.displayName),
+              onPressed: () => _selectCategory(c),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _buildCategoryButton(ColorScheme cs, TextTheme tt, Color activeColor) {

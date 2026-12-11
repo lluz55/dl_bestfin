@@ -25,6 +25,7 @@ class DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.showHeaderIcon,
     this.onSyncErrorTap,
     this.customizeKey,
+    this.topInset = 0,
   });
 
   final ColorScheme cs;
@@ -44,11 +45,15 @@ class DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
   final GlobalKey? customizeKey;
   final bool showHeaderIcon;
 
-  @override
-  double get maxExtent => 96.0;
+  /// Altura da barra de status: o header fica pinned no topo de um Scaffold
+  /// sem AppBar (edge-to-edge), então reserva esse espaço.
+  final double topInset;
 
   @override
-  double get minExtent => 56.0;
+  double get maxExtent => 96.0 + topInset;
+
+  @override
+  double get minExtent => 56.0 + topInset;
 
   @override
   bool shouldRebuild(DashboardHeaderDelegate old) =>
@@ -59,6 +64,7 @@ class DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
       old.syncIndicator != syncIndicator ||
       old.isReloading != isReloading ||
       old.cs != cs ||
+      old.topInset != topInset ||
       old.showHeaderIcon != showHeaderIcon;
 
   @override
@@ -75,6 +81,7 @@ class DashboardHeaderDelegate extends SliverPersistentHeaderDelegate {
       color: cs.surface,
       child: Column(
         children: [
+          SizedBox(height: topInset),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),

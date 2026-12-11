@@ -185,53 +185,124 @@ class CategorizationRulesScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: rulesAsync.when(
-        loading: () => const Center(child: AppLoadingIndicator()),
-        error: (_, _) =>
-            const Center(child: Text('Não foi possível carregar as regras.')),
-        data: (rules) {
-          if (rules.isEmpty) {
-            return EmptyState(
-              icon: Icons.rule_rounded,
-              title: 'Nenhuma regra ainda',
-              description:
-                  'Ex.: descrição contém "uber" → Transporte. As regras têm '
-                  'precedência sobre as sugestões automáticas.',
-              actionLabel: 'Criar regra',
-              onAction: () => showRuleFormSheet(context),
-            );
-          }
-          return ReorderableListView.builder(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 96),
-            itemCount: rules.length,
-            onReorder: (oldIndex, newIndex) {
-              final ids = [for (final rule in rules) rule.id];
-              final target = newIndex > oldIndex ? newIndex - 1 : newIndex;
-              final moved = ids.removeAt(oldIndex);
-              ids.insert(target, moved);
-              ref.read(categorizationRuleRepositoryProvider).reorder(ids);
-            },
-            itemBuilder: (context, index) {
-              final rule = rules[index];
-              final category = categoriesById[rule.categoryId];
-              final categoryName =
-                  category?.displayName ?? 'Categoria removida';
-              return _RuleTile(
-                key: ValueKey(rule.id),
-                rule: rule,
-                position: index + 1,
-                category: category,
-                categoryName: categoryName,
-                onEdit: () => showRuleFormSheet(context, rule: rule),
-                onToggle: (value) => ref
-                    .read(categorizationRuleRepositoryProvider)
-                    .setActive(rule.id, value),
-                onTest: () => _testAndApply(context, ref, rule, categoryName),
-                onDelete: () => _delete(context, ref, rule),
-              );
-            },
+      body: Column(
+        children: [
+          const _RuleSuggestionsPanel(),
+          Expanded(
+            child: _buildRules(context, ref, rulesAsync, categoriesById),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRules(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<List<CategorizationRule>> rulesAsync,
+    Map<String, CategoryModel> categoriesById,
+  ) {
+    return rulesAsync.when(
+      loading: () => const Center(child: AppLoadingIndicator()),
+      error: (_, _) =>
+          const Center(child: Text('Não foi possível carregar as regras.')),
+      data: (rules) {
+        if (rules.isEmpty) {
+          return EmptyState(
+            icon: Icons.rule_rounded,
+            title: 'Nenhuma regra ainda',
+            description:
+                'Ex.: descrição contém "uber" → Transporte. As regras têm '
+                'precedência sobre as sugestões automáticas.',
+            actionLabel: 'Criar regra',
+            onAction: () => showRuleFormSheet(context),
           );
-        },
+        }
+        return ReorderableListView.builder(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 96),
+          itemCount: rules.length,
+          onReorder: (oldIndex, newIndex) {
+            final ids = [for (final rule in rules) rule.id];
+            final target = newIndex > oldIndex ? newIndex - 1 : newIndex;
+            final moved = ids.removeAt(oldIndex);
+            ids.insert(target, moved);
+            ref.read(categorizationRuleRepositoryProvider).reorder(ids);
+          },
+          itemBuilder: (context, index) {
+            final rule = rules[index];
+            final category = categoriesById[rule.categoryId];
+            final categoryName = category?.displayName ?? 'Categoria removida';
+            return _RuleTile(
+              key: ValueKey(rule.id),
+              rule: rule,
+              position: index + 1,
+              category: category,
+              categoryName: categoryName,
+              onEdit: () => showRuleFormSheet(context, rule: rule),
+              onToggle: (value) => ref
+                  .read(categorizationRuleRepositoryProvider)
+                  .setActive(rule.id, value),
+              onTest: () => _testAndApply(context, ref, rule, categoryName),
+              onDelete: () => _delete(context, ref, rule),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Regras sugeridas pelo histórico: descrições recorrentes que caem sempre
+/// na mesma categoria e nenhuma regra cobre. Um toque abre o formulário de
+/// regra já preenchido.
+class _RuleSuggestionsPanel extends ConsumerWidget {
+  const _RuleSuggestionsPanel();
+
+  static String _typeLabel(String type) =>
+      type == 'income' ? 'receita' : 'despesa';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final suggestions = ref.watch(ruleSuggestionsProvider).value;
+    if (suggestions == null || suggestions.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final categories = ref.watch(allFlatCategoriesProvider);
+    final byId = {for (final c in categories) c.id: c};
+    final cs = context.colorScheme;
+
+    return Card(
+      margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      color: cs.secondaryContainer,
+      child: ExpansionTile(
+        leading: Icon(
+          Icons.auto_awesome_rounded,
+          color: cs.onSecondaryContainer,
+        ),
+        title: Text('${suggestions.length} regras sugeridas'),
+        subtitle: const Text('Padrões que se repetem no seu histórico'),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        children: [
+          for (final s in suggestions)
+            ListTile(
+              dense: true,
+              title: Text('Contém "${s.pattern}"'),
+              subtitle: Text(
+                '→ ${byId[s.categoryId]?.displayName ?? '?'} · '
+                '${_typeLabel(s.type)} · ${s.count} transações',
+              ),
+              trailing: const Icon(Icons.add_rounded),
+              onTap: () => showRuleFormSheet(
+                context,
+                prefill: RuleFormPrefill(
+                  pattern: s.pattern,
+                  transactionType: s.type,
+                  categoryId: s.categoryId,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

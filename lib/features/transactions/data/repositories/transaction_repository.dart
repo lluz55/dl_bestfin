@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:bestfin/core/database/app_database.dart' as db;
 import 'package:bestfin/core/notifications/reminder_scheduler.dart';
 import 'package:bestfin/core/utils/text_fold.dart';
+import 'package:bestfin/features/categorization_rules/domain/usecases/suggest_categories.dart';
 import 'package:bestfin/features/transactions/domain/models/bulk_transaction_item.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction.dart';
 import 'package:bestfin/features/transactions/domain/models/transaction_delete_context.dart';
@@ -114,6 +115,13 @@ abstract class TransactionRepository {
     int limit = 10,
   });
   Future<bool> hasAnyTransactions();
+
+  /// Histórico de (descrição, categoria, tipo) com a contagem de uso — base
+  /// das sugestões de categoria e de regras. Ignora transferências, divididas
+  /// e as sem categoria; as [limit] combinações mais usadas.
+  Future<List<CategorizedDescription>> getCategorizedDescriptions({
+    int limit = 3000,
+  });
 
   /// Enfileira o sync (operação `update`) das transações [ids] — usado quando
   /// outra feature altera transações em lote por fora deste repositório (ex.:
@@ -1358,6 +1366,34 @@ class TransactionRepositoryImpl implements TransactionRepository {
     return rows
         .map((row) => row.read(_database.transactions.description)!)
         .toList();
+  }
+
+  @override
+  Future<List<CategorizedDescription>> getCategorizedDescriptions({
+    int limit = 3000,
+  }) async {
+    final t = _database.transactions;
+    final count = t.id.count();
+    final q = _database.selectOnly(t)
+      ..addColumns([t.description, t.categoryId, t.type, count])
+      ..where(
+        t.categoryId.isNotNull() &
+            t.isSplit.equals(false) &
+            t.type.isIn(const ['income', 'expense']),
+      )
+      ..groupBy([t.description, t.categoryId, t.type])
+      ..orderBy([OrderingTerm(expression: count, mode: OrderingMode.desc)])
+      ..limit(limit);
+    final rows = await q.get();
+    return [
+      for (final r in rows)
+        CategorizedDescription(
+          description: r.read(t.description)!,
+          categoryId: r.read(t.categoryId)!,
+          type: r.read(t.type)!,
+          count: r.read(count) ?? 0,
+        ),
+    ];
   }
 
   @override

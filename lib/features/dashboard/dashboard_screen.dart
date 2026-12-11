@@ -127,6 +127,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   hidden: hidden,
                   syncIndicator: syncIndicator,
                   isReloading: isReloading,
+                  topInset: MediaQuery.paddingOf(context).top,
                   customizeKey: _customizeKey,
                   showHeaderIcon:
                       !Breakpoints.isExpanded(context) ||

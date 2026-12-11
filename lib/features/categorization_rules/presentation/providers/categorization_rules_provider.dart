@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/database/database_provider.dart';
 import 'package:bestfin/features/categorization_rules/data/repositories/categorization_rule_repository.dart';
 import 'package:bestfin/features/categorization_rules/domain/models/categorization_rule.dart';
+import 'package:bestfin/features/categorization_rules/domain/usecases/suggest_categories.dart';
+import 'package:bestfin/features/categories/presentation/providers/categories_provider.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transactions_provider.dart';
 
 final categorizationRuleRepositoryProvider =
@@ -32,3 +34,29 @@ final activeCategorizationRulesProvider = Provider<List<CategorizationRule>>((
       if (rule.isActive) rule,
   ];
 });
+
+/// Histórico de descrições já categorizadas (agregado), lido sob demanda pelo
+/// formulário de transação e pela tela de regras.
+final categorizedHistoryProvider =
+    FutureProvider.autoDispose<List<CategorizedDescription>>((ref) {
+      return ref
+          .watch(transactionRepositoryProvider)
+          .getCategorizedDescriptions();
+    });
+
+/// Regras sugeridas a partir de descrições recorrentes do histórico que
+/// nenhuma regra existente cobre.
+final ruleSuggestionsProvider =
+    FutureProvider.autoDispose<List<RuleSuggestion>>((ref) async {
+      final history = await ref.watch(categorizedHistoryProvider.future);
+      final rules = ref.watch(categorizationRulesProvider).value ?? const [];
+      final categories = ref.watch(allFlatCategoriesProvider);
+      return suggestRules(
+        history,
+        rules,
+        allowedCategoryIds: {
+          for (final c in categories)
+            if (!c.isArchived) c.id,
+        },
+      );
+    });
