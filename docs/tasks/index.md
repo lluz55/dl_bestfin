@@ -91,7 +91,7 @@ timestamp: 2026-12-10T00:00:00Z
 | 89 | [Prioridades de compra (curto/médio/longo prazo)](89-priorities.md) | ✅ | 8/8 |
 | 90 | [Pareamento pela CLI — bestfin pair e syncd accept](90-pair-cli-syncd-accept.md) | 🔄 | 4/5 |
 | 91 | [UX de lançamento, alertas, quitação e calendário](91-ux-atalhos-alertas-quitacao-calendario.md) | 🔄 | 7/8 |
-| 92 | [Lote de UX, acessibilidade e consistência (dez/2026)](92-lote-ux-acessibilidade-consistencia.md) | 🔄 | 6/7 |
+| 92 | [Lote de UX, acessibilidade e consistência (dez/2026)](92-lote-ux-acessibilidade-consistencia.md) | ✅ | 7/7 |
 
 **Observações:**
 * Tarefas 57–60 criadas em 2026-09-05 a partir do plano de paridade UI↔TUI: a

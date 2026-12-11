@@ -4,9 +4,9 @@ id: "92"
 title: "Lote de UX, acessibilidade e consistência (dez/2026)"
 description: "Correções rápidas e melhorias de UX levantadas na revisão de dez/2026: atalho morto, estados de erro padronizados, atalho de teclado e resumo de validação no formulário, indicador de split, escala de texto in-app e docs OKF desatualizados."
 tags: [ux, acessibilidade, erros, formulário, tema, docs]
-timestamp: 2026-12-10T00:00:00Z
-status: in_progress
-progress: 6/7
+timestamp: 2026-12-11T00:00:00Z
+status: done
+progress: 7/7
 ---
 
 # Lote de UX, acessibilidade e consistência (dez/2026)
@@ -42,7 +42,7 @@ Escopo escolhido: as "semanas 1, 2 e 4" do plano de priorização.
       `SharedPreferences` (`text_scale`) e aplicada em `main.dart` por
       `effectiveTextScaler`, que **multiplica** a escala do sistema (limitada a
       0,8–2,5).
-- [ ] **Validação** — `nix develop -c flutter analyze` sem erros e
+- [x] **Validação** — `nix develop -c flutter analyze` sem erros e
       `nix develop -c flutter test` passando com todas as mudanças acima.
 
 ## Fora do escopo (decisões/spikes registrados)
