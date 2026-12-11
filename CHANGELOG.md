@@ -12,6 +12,10 @@
 - Favorecidos parecidos: ao criar um favorecido quase igual a um existente, o app oferece o já cadastrado.
 - Sugestões de recorrência descobertas do histórico (banner na lista de recorrências, "transformar em regra" com confirmação, dispensa persistida) e aviso não bloqueante de possível duplicata ao salvar um lançamento.
 - Card de insight do dashboard com até 3 insights por template (gasto fora do padrão, orçamento, recorrências, resumo do período), com modo privacidade; sem insights, volta às dicas de gamificação.
+- Estado de erro padronizado (`AppErrorState`) em todas as telas: mensagem amigável, "Tentar Novamente" e bloco "Detalhes técnicos" expansível e copiável (caminhos de arquivo redigidos), no lugar de `Text('Erro: $e')` (tarefa 92).
+- Formulário de transação: `Ctrl+Enter` salva e o rodapé mostra o que falta ("Falta: valor, categoria…") em vez de apenas desabilitar o botão (tarefa 92).
+- Indicador "Dividida em categorias" nas listas de transações (tile da lista, faturas e `StaggeredTransactionList`) — fecha o backlog da tarefa 31.
+- Tamanho do texto configurável no app (Pequeno / Padrão / Grande / Maior) em Configurações › Aparência, aplicado por cima da escala de fonte do sistema (tarefa 92).
 
 - TUI: campos de data e valor com máscara reativa — data `dd/mm/aaaa` preenchida conforme digita (6 dígitos lidos como `20aa`, 4 completam o ano atual, Enter vazio mantém a data inicial ou hoje, placeholder com a data de hoje) e valor `0,00` preenchido da direita para a esquerda com separador de milhar (`123456` → `1.234,56`), continuando do valor existente ao editar; nos dois, só dígitos, cursor fixo no fim e zero recusado (exceto campo intocado com valor inicial)
 - syncd: removido `Requires=sops-install-secrets.service` (em host que instala os secrets no initrd, como o n100, essa unit não existe e o start falhava silencioso, deixando a unit `inactive (dead)`); `after` segue e `AssertPathExists` falha explícito se faltar o secret
@@ -25,6 +29,7 @@
 - `docs/okf`: conceitos de identidade de sync e do módulo NixOS do syncd; tasks 63 e 64
 
 ### Corrigido
+- Atalho "Painel IA" das Ações rápidas do dashboard apontava para a rota `/ai`, removida junto com o LLM do app — substituído por "Orçamento" (`/budgets`) (tarefa 92).
 - TUI: importar identidade num host sem keyring/Secret Service não estoura mais com `Null check operator used on a null value` (falha do `flutter_secure_storage`); a identidade fica válida só na sessão e a tela avisa
 - Banco corrompido/truncado (restauração interrompida, cópia parcial) agora é detectado antes de abrir (`inspectSqliteFile`: assinatura, tamanho mínimo e page size) e posto de quarentena em `<banco>.corrupt-<timestamp>`, em vez de estourar `SqliteException(26): file is not a database` no primeiro acesso — vale para o app, a CLI/TUI e o `syncd`
 - Restauração de backup rejeita arquivos truncados com `FormatException` antes de sobrescrever o banco ativo

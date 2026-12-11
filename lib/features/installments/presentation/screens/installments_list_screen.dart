@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/utils/currency_formatter.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
 import 'package:bestfin/features/installments/presentation/providers/installments_provider.dart';
@@ -58,8 +59,10 @@ class InstallmentsListScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: AppLoadingIndicator()),
-        error: (err, stack) => Center(
-          child: Text('Erro: $err', style: TextStyle(color: cs.error)),
+        error: (err, stack) => AppErrorState(
+          error: err,
+          stackTrace: stack,
+          onRetry: () => ref.invalidate(installmentPlansProvider),
         ),
       ),
     );

@@ -14,6 +14,7 @@ import 'package:bestfin/features/accounts/presentation/screens/accounts_list_scr
 import 'package:bestfin/features/backup/presentation/screens/backup_screen.dart';
 import 'package:bestfin/features/budgets/presentation/screens/budgets_list_screen.dart';
 import 'package:bestfin/features/cashflow/presentation/screens/cashflow_screen.dart';
+import 'package:bestfin/features/cashflow/presentation/screens/financial_calendar_screen.dart';
 import 'package:bestfin/features/priorities/presentation/screens/priorities_list_screen.dart';
 import 'package:bestfin/features/categories/presentation/screens/categories_screen.dart';
 import 'package:bestfin/features/credit_cards/presentation/screens/credit_cards_list_screen.dart';
@@ -149,6 +150,13 @@ class MoreScreen extends ConsumerWidget {
             route: '/cashflow',
             colorFn: (cs) => cs.primary,
             buildScreen: () => const CashFlowScreen(),
+          ),
+          _MoreItem(
+            icon: Icons.calendar_month_rounded,
+            label: 'Calendário',
+            route: '/calendar',
+            colorFn: (cs) => cs.secondary,
+            buildScreen: () => const FinancialCalendarScreen(),
           ),
         ],
       ),

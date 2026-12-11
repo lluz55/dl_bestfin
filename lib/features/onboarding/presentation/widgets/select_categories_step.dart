@@ -4,6 +4,7 @@ import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/category_icon.dart';
 import 'package:bestfin/features/categories/presentation/providers/categories_provider.dart';
 
@@ -86,27 +87,10 @@ class SelectCategoriesStep extends ConsumerWidget {
                 );
               },
               loading: () => const Center(child: AppLoadingIndicator()),
-              error: (_, __) => Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.error_outline_rounded,
-                      color: cs.error,
-                      size: 40,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Não foi possível carregar as categorias',
-                      style: tt.bodyMedium?.copyWith(color: cs.error),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () => ref.invalidate(categoriesTreeProvider),
-                      child: const Text('Tentar novamente'),
-                    ),
-                  ],
-                ),
+              error: (e, stackTrace) => AppErrorState(
+                error: e,
+                stackTrace: stackTrace,
+                onRetry: () => ref.invalidate(categoriesTreeProvider),
               ),
             ),
           ),

@@ -15,6 +15,25 @@ final FlutterLocalNotificationsPlugin notificationsPlugin =
 final StreamController<String> notificationTapController =
     StreamController<String>.broadcast();
 
+/// Id da ação "Marcar como pago" nos lembretes de transação agendada.
+const kMarkPaidActionId = 'mark_paid';
+
+/// Prefixo do payload emitido em [notificationTapController] quando o
+/// usuário aciona "Marcar como pago" (o payload original é o id da transação).
+const kMarkPaidPayloadPrefix = 'markpaid:';
+
+/// Converte a resposta do plugin no payload do [notificationTapController]:
+/// toque simples devolve o payload original; a ação "Marcar como pago"
+/// devolve `markpaid:<id da transação>`.
+String? notificationResponsePayload(NotificationResponse response) {
+  final payload = response.payload;
+  if (payload == null || payload.isEmpty) return null;
+  if (response.actionId == kMarkPaidActionId) {
+    return '$kMarkPaidPayloadPrefix$payload';
+  }
+  return payload;
+}
+
 Future<void>? _notificationsReady;
 
 /// Inicializa as notificações uma única vez e devolve sempre o mesmo future.
@@ -51,10 +70,8 @@ Future<void> initializeNotifications() async {
       linux: linuxInit,
     ),
     onDidReceiveNotificationResponse: (response) {
-      final payload = response.payload;
-      if (payload != null && payload.isNotEmpty) {
-        notificationTapController.add(payload);
-      }
+      final payload = notificationResponsePayload(response);
+      if (payload != null) notificationTapController.add(payload);
     },
   );
 }

@@ -84,7 +84,8 @@ class _SpendingDonutState extends ConsumerState<SpendingDonut> {
                                     setState(() {
                                       if (!event.isInterestedForInteractions ||
                                           pieTouchResponse == null ||
-                                          pieTouchResponse.touchedSection == null) {
+                                          pieTouchResponse.touchedSection ==
+                                              null) {
                                         _touchedIndex = -1;
                                         return;
                                       }

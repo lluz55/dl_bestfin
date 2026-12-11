@@ -34,9 +34,13 @@ timestamp: 2026-06-29T00:00:00Z
 
 Definidas em `lib/core/constants/default_categories.dart` — criadas automaticamente no onboarding.
 
-## Integração com LLM
+## Uso em sugestões automáticas
 
-O LLM usa a lista de categorias para auto-categorização de transações. O contexto financeiro é construído em `lib/features/llm/domain/services/financial_context_builder.dart`.
+A lista de categorias é o universo de saída das sugestões determinísticas:
+o preditor por palavras ([[on-device-intelligence]]) e as regras do usuário
+([[categorization-rules]]) escolhem uma categoria existente. Não há mais
+integração com LLM — `lib/features/llm/domain/services/financial_context_builder.dart`
+foi removido em `c3796c3`.
 
 ## Arquivos
 

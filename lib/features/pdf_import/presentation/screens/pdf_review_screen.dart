@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/widgets/app_button.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
@@ -211,7 +212,11 @@ class _PdfReviewScreenState extends ConsumerState<PdfReviewScreen> {
       ),
       body: accountsAsync.when(
         loading: () => const Center(child: AppLoadingIndicator()),
-        error: (e, _) => Center(child: Text('Erro: $e')),
+        error: (e, stackTrace) => AppErrorState(
+          error: e,
+          stackTrace: stackTrace,
+          onRetry: () => ref.invalidate(pdfImportAccountsProvider),
+        ),
         data: (accounts) {
           return Column(
             children: [

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/utils/adaptive_modal.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/utils/currency_formatter.dart';
 import 'package:bestfin/core/providers/privacy_provider.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
@@ -37,7 +38,13 @@ class _GoalDetailScreenState extends ConsumerState<GoalDetailScreen> {
 
     return asyncGoal.when(
       loading: () => const Scaffold(body: Center(child: AppLoadingIndicator())),
-      error: (e, _) => Scaffold(body: Center(child: Text('Erro: $e'))),
+      error: (e, stack) => Scaffold(
+        body: AppErrorState(
+          error: e,
+          stackTrace: stack,
+          onRetry: () => ref.invalidate(goalByIdProvider(widget.goalId)),
+        ),
+      ),
       data: (goal) {
         if (goal == null) {
           return Scaffold(

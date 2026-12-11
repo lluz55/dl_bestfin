@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/features/sync/domain/models/relay_connection_info.dart';
 import 'package:bestfin/features/sync/presentation/providers/sync_provider.dart';
 
@@ -93,9 +94,11 @@ class _RelayManagerSectionState extends ConsumerState<RelayManagerSection> {
         padding: EdgeInsets.symmetric(vertical: 12),
         child: Center(child: CircularProgressIndicator()),
       ),
-      error: (e, _) => Text(
-        'Erro ao carregar relays: $e',
-        style: tt.bodySmall?.copyWith(color: cs.error),
+      error: (e, stackTrace) => AppErrorState.compact(
+        error: e,
+        stackTrace: stackTrace,
+        title: 'Erro ao carregar relays.',
+        onRetry: () => ref.invalidate(relayListProvider),
       ),
       data: (relays) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/providers/privacy_provider.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
@@ -73,8 +74,11 @@ class _AccountsListScreenState extends ConsumerState<AccountsListScreen> {
           return _buildContent(active, inactive, totalBalance, cs, tt);
         },
         loading: () => const Center(child: AppLoadingIndicator()),
-        error: (err, _) =>
-            Center(child: Text('Erro ao carregar contas: $err')),
+        error: (err, stack) => AppErrorState(
+          error: err,
+          stackTrace: stack,
+          onRetry: () => ref.invalidate(accountsProvider),
+        ),
       ),
     );
   }

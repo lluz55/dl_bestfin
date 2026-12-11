@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
+import 'package:bestfin/core/utils/currency_formatter.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transactions_provider.dart';
@@ -18,6 +19,112 @@ class ReviewQueueScreen extends ConsumerStatefulWidget {
 
 class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
   TransactionModel? _selectedTransaction;
+
+  /// Modo de seleção em lote: ids marcados para confirmar/descartar juntos.
+  bool _selecting = false;
+  final Set<String> _checked = {};
+
+  void _toggleSelecting() => setState(() {
+    _selecting = !_selecting;
+    _checked.clear();
+  });
+
+  Future<void> _applyToChecked(bool confirm) async {
+    final ids = _checked.toList();
+    final action = ref.read(
+      confirm ? confirmSuggestionProvider : discardSuggestionProvider,
+    );
+    for (final id in ids) {
+      await action(id);
+    }
+    if (!mounted) return;
+    setState(() {
+      _checked.clear();
+      _selecting = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${ids.length} ${confirm ? 'confirmadas' : 'descartadas'}',
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSelectionList(List<TransactionModel> suggestions) {
+    final cs = context.colorScheme;
+    final tt = context.textTheme;
+    final allChecked = _checked.length == suggestions.length;
+    return Column(
+      children: [
+        CheckboxListTile(
+          value: allChecked,
+          title: Text('Selecionar todas', style: tt.labelLarge),
+          onChanged: (v) => setState(() {
+            _checked.clear();
+            if (v == true) _checked.addAll(suggestions.map((s) => s.id));
+          }),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            itemCount: suggestions.length,
+            itemBuilder: (context, index) {
+              final tx = suggestions[index];
+              final checked = _checked.contains(tx.id);
+              return CheckboxListTile(
+                value: checked,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(
+                  tx.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(_formatDay(tx.date)),
+                secondary: Text(
+                  CurrencyFormatter.formatCents(tx.amount),
+                  style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                onChanged: (v) => setState(() {
+                  v == true ? _checked.add(tx.id) : _checked.remove(tx.id);
+                }),
+              );
+            },
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _checked.isEmpty
+                        ? null
+                        : () => _applyToChecked(false),
+                    icon: Icon(Icons.delete_outline_rounded, color: cs.error),
+                    label: Text('Descartar (${_checked.length})'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _checked.isEmpty
+                        ? null
+                        : () => _applyToChecked(true),
+                    icon: const Icon(Icons.check_rounded),
+                    label: Text('Confirmar (${_checked.length})'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,9 +146,26 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
         actions: [
           suggestionsAsync.when(
             data: (list) => list.isNotEmpty
-                ? TextButton(
-                    onPressed: () => _confirmAll(context, ref, list),
-                    child: const Text('Confirmar todas'),
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: Icon(
+                          _selecting
+                              ? Icons.close_rounded
+                              : Icons.checklist_rounded,
+                        ),
+                        tooltip: _selecting
+                            ? 'Sair da seleção'
+                            : 'Selecionar várias',
+                        onPressed: _toggleSelecting,
+                      ),
+                      if (!_selecting)
+                        TextButton(
+                          onPressed: () => _confirmAll(context, ref, list),
+                          child: const Text('Confirmar todas'),
+                        ),
+                    ],
                   )
                 : const SizedBox.shrink(),
             loading: () => const SizedBox.shrink(),
@@ -53,6 +177,12 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
         data: (suggestions) {
           if (suggestions.isEmpty) {
             return _EmptyState(cs: cs, tt: tt);
+          }
+
+          if (_selecting) {
+            // Descarta ids que sumiram da fila (confirmados em outro lugar).
+            _checked.retainAll(suggestions.map((s) => s.id));
+            return _buildSelectionList(suggestions);
           }
 
           if (isExpanded && suggestions.length > 1) {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/core/widgets/app_button.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/budgets/domain/models/budget_model.dart';
 import 'package:bestfin/features/budgets/presentation/providers/budgets_provider.dart';
@@ -188,10 +189,11 @@ class _BudgetsListScreenState extends ConsumerState<BudgetsListScreen> {
           Expanded(
             child: budgetsAsync.when(
               loading: () => const Center(child: AppLoadingIndicator()),
-              error: (err, _) => Center(
-                child: Text(
-                  'Erro: $err',
-                  style: tt.bodyMedium?.copyWith(color: cs.error),
+              error: (err, stack) => AppErrorState(
+                error: err,
+                stackTrace: stack,
+                onRetry: () => ref.invalidate(
+                  budgetsForPeriodProvider((_year, _month)),
                 ),
               ),
               data: (budgets) {

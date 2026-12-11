@@ -4,6 +4,7 @@ import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/core/utils/currency_formatter.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/cashflow/domain/models/cashflow_projection.dart';
 import 'package:bestfin/features/cashflow/presentation/providers/cashflow_provider.dart';
@@ -34,11 +35,10 @@ class CashFlowScreen extends ConsumerWidget {
       ),
       body: projectionAsync.when(
         loading: () => const Center(child: AppLoadingIndicator()),
-        error: (err, _) => Center(
-          child: Text(
-            'Erro: $err',
-            style: tt.bodyMedium?.copyWith(color: cs.error),
-          ),
+        error: (err, stack) => AppErrorState(
+          error: err,
+          stackTrace: stack,
+          onRetry: () => ref.invalidate(cashFlowProjectionProvider),
         ),
         data: (projection) => RefreshIndicator(
           onRefresh: () => ref.refresh(cashFlowProjectionProvider.future),

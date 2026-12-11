@@ -49,9 +49,9 @@ BestFin é um aplicativo de finanças pessoais multiplataforma (Android, Linux) 
 * [Investimentos](features/investments.md) - Portfólio de investimentos
 * [Financiamentos](features/financing.md) - Financiamentos com tabela Price
 * [Relatórios](features/reports.md) - Sankey, waterfall, heatmap, fluxo de caixa
-* [LLM On-device](features/llm.md) - llama.cpp, chat, insights, categorização
+* [LLM (só CLI/TUI) e System One](features/llm.md) - O app **não** embarca LLM; resta a ponte opcional da CLI/TUI para `llama-server` local e as decisões tipadas do System One
 * [Inteligência On-device sem LLM](features/on-device-intelligence.md) - Categoria por palavras, recorrências, anomalias, insights por template
-* [Importação PDF](features/pdf-import.md) - Parsers Nubank, BB e fallback LLM
+* [Importação PDF](features/pdf-import.md) - Parsers Nubank, BB e OCR de comprovantes (ML Kit/tesseract)
 * [Importação OFX/CSV](features/bank-import.md) - Extratos de conta e cartão com mapeamento de colunas e deduplicação
 * [Regras de Categorização](features/categorization-rules.md) - Regras do usuário com precedência sobre a predição de categoria
 * [Busca](features/search.md) - Busca textual na lista, filtros salvos e busca global (Ctrl+K)

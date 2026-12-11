@@ -73,7 +73,7 @@ class TransactionTile extends ConsumerWidget {
   }
 
   /// Atributos da transação em ordem de prioridade:
-  /// atrasada > agendada > cartão > recorrente > vale.
+  /// atrasada > agendada > cartão > recorrente > dividida > vale.
   List<_TileAttribute> _attributes(AccountType? accountType) {
     final isVoucher =
         accountType == AccountType.foodVoucher ||
@@ -105,6 +105,14 @@ class TransactionTile extends ConsumerWidget {
         const _TileAttribute(
           Icons.repeat_rounded,
           'Recorrente',
+          _AttributeTone.neutral,
+        ),
+      // Dividida em várias categorias (tarefa 31): sem isso a transação
+      // dividida é indistinguível de uma transação com categoria única.
+      if (transaction.isSplit)
+        const _TileAttribute(
+          Icons.call_split_rounded,
+          'Dividida em categorias',
           _AttributeTone.neutral,
         ),
       if (isVoucher)

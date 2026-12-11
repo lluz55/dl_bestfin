@@ -5,6 +5,7 @@ import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/widgets/amount_display.dart';
 import 'package:bestfin/core/widgets/app_button.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/recurring/domain/usecases/discover_recurring.dart';
 import 'package:bestfin/features/recurring/presentation/providers/recurring_suggestions_provider.dart';
@@ -49,9 +50,11 @@ class RecurringSuggestionsSheet extends ConsumerWidget {
                   child: AppLoadingIndicator(),
                 ),
               ),
-              error: (_, _) => Text(
-                'Não foi possível analisar o histórico agora.',
-                style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+              error: (e, stackTrace) => AppErrorState.compact(
+                error: e,
+                stackTrace: stackTrace,
+                title: 'Não foi possível analisar o histórico agora.',
+                onRetry: () => ref.invalidate(recurringSuggestionsProvider),
               ),
               data: (suggestions) => suggestions.isEmpty
                   ? const _EmptySuggestions()

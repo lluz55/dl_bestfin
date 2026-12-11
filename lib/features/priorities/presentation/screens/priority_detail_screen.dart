@@ -8,6 +8,7 @@ import 'package:bestfin/core/utils/currency_formatter.dart';
 import 'package:bestfin/core/utils/date_formatter.dart';
 import 'package:bestfin/core/utils/icon_mapper.dart';
 import 'package:bestfin/core/widgets/app_button.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/accounts/presentation/providers/accounts_provider.dart';
@@ -58,9 +59,13 @@ class PriorityDetailScreen extends ConsumerWidget {
 
     return async.when(
       loading: () => const Scaffold(body: AppLoadingIndicator()),
-      error: (error, _) => Scaffold(
+      error: (error, stackTrace) => Scaffold(
         appBar: const AppPageAppBar(title: 'Prioridade'),
-        body: Center(child: Text('Erro: $error')),
+        body: AppErrorState(
+          error: error,
+          stackTrace: stackTrace,
+          onRetry: () => ref.invalidate(priorityByIdProvider(priorityId)),
+        ),
       ),
       data: (priority) {
         if (priority == null) {

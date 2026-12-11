@@ -33,8 +33,22 @@ class ReminderScheduler {
           'Lembretes de transações e recorrências futuras próximas do vencimento',
       importance: Importance.defaultImportance,
       priority: Priority.defaultPriority,
+      actions: [
+        // Abre o app para concluir a transação no isolate principal (o banco
+        // é cifrado e não é aberto num isolate de background).
+        AndroidNotificationAction(
+          kMarkPaidActionId,
+          'Marcar como pago',
+          showsUserInterface: true,
+          cancelNotification: true,
+        ),
+      ],
     ),
-    linux: LinuxNotificationDetails(),
+    linux: LinuxNotificationDetails(
+      actions: [
+        LinuxNotificationAction(key: kMarkPaidActionId, label: 'Marcar como pago'),
+      ],
+    ),
   );
 
   Future<void> scheduleOne(String transactionId) async {

@@ -10,6 +10,7 @@ import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/utils/date_formatter.dart';
 import 'package:bestfin/core/widgets/account_selector.dart';
 import 'package:bestfin/core/widgets/app_button.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/core/widgets/section_header.dart';
 import 'package:bestfin/features/bank_import/domain/models/bank_import_row.dart';
@@ -206,19 +207,7 @@ class _BankImportScreenState extends ConsumerState<BankImportScreen> {
           ],
           if (state.error != null) ...[
             const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.error_outline_rounded, color: cs.error, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    state.error!,
-                    style: tt.bodyMedium?.copyWith(color: cs.error),
-                  ),
-                ),
-              ],
-            ),
+            AppErrorState.compact(error: state.error!, title: state.error!),
           ],
           if (state.csvTable != null && state.csvMapping != null) ...[
             const SectionHeader(title: 'Colunas do CSV'),

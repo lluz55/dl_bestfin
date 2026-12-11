@@ -8,6 +8,7 @@ import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/providers/privacy_provider.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/core/widgets/animated_detail_panel.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/features/reports/domain/models/report_models.dart';
 import 'package:bestfin/features/reports/presentation/providers/reports_provider.dart';
@@ -419,11 +420,10 @@ class _MapaContent extends ConsumerWidget {
 
     return allTxAsync.when(
       loading: () => const Center(child: AppLoadingIndicator()),
-      error: (e, _) => Center(
-        child: Text(
-          'Não foi possível carregar os dados.',
-          style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-        ),
+      error: (e, stackTrace) => AppErrorState(
+        error: e,
+        stackTrace: stackTrace,
+        onRetry: () => ref.invalidate(filteredTransactionsProvider),
       ),
       data: (txs) {
         final filtered = txs.where((tx) {

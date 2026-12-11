@@ -38,11 +38,11 @@ enum AppShortcut {
     icon: Icons.home_work_rounded,
     route: '/financing',
   ),
-  ai(
-    id: 'ai',
-    label: 'Painel IA',
-    icon: Icons.psychology_rounded,
-    route: '/ai',
+  budgets(
+    id: 'budgets',
+    label: 'Orçamento',
+    icon: Icons.pie_chart_rounded,
+    route: '/budgets',
   ),
   gamification(
     id: 'gamification',
@@ -79,7 +79,7 @@ enum AppShortcut {
         return cs.secondary;
       case AppShortcut.financing:
         return cs.primary;
-      case AppShortcut.ai:
+      case AppShortcut.budgets:
         return cs.primary;
       case AppShortcut.gamification:
         return cs.tertiary;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/core/widgets/entity_similar_prompt.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -804,14 +805,11 @@ class _EntityAutocompleteState extends ConsumerState<EntityAutocomplete> {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
         ),
       ),
-      error: (error, stackTrace) => TextField(
-        enabled: false,
-        decoration: InputDecoration(
-          labelText: widget.label,
-          prefixIcon: const Icon(Icons.person_outline),
-          helperText: 'Erro ao carregar favorecidos',
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-        ),
+      error: (error, stackTrace) => AppErrorState.compact(
+        error: error,
+        stackTrace: stackTrace,
+        title: 'Erro ao carregar favorecidos',
+        onRetry: () => ref.invalidate(allEntitiesProvider),
       ),
     );
   }

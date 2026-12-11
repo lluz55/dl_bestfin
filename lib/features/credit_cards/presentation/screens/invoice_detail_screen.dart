@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/utils/adaptive_modal.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/theme/typography.dart';
 import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
@@ -278,6 +279,7 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
             icon: tx.category?.iconData ?? Icons.receipt_long_outlined,
             isCreditCard: tx.creditCardId != null,
             isRecurring: tx.recurringRuleId != null,
+            isSplit: tx.isSplit,
             rawTransaction: tx,
           );
         }).toList();
@@ -426,9 +428,14 @@ class _InvoiceDetailScreenState extends ConsumerState<InvoiceDetailScreen> {
         appBar: const AppPageAppBar(title: ''),
         body: const Center(child: AppLoadingIndicator()),
       ),
-      error: (err, __) => Scaffold(
+      error: (err, stack) => Scaffold(
         appBar: const AppPageAppBar(title: ''),
-        body: Center(child: Text('Erro ao carregar fatura: $err')),
+        body: AppErrorState(
+          error: err,
+          stackTrace: stack,
+          onRetry: () =>
+              ref.invalidate(invoiceByIdStreamProvider(widget.invoiceId)),
+        ),
       ),
     );
   }

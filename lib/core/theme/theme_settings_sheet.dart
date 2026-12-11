@@ -110,6 +110,19 @@ class ThemeSettingsView extends ConsumerWidget {
           onSelected: notifier.setMode,
           cs: cs,
         ),
+        const SizedBox(height: 20),
+        _SectionLabel('Tamanho do texto', cs: cs, tt: tt),
+        const SizedBox(height: 8),
+        _TextScaleSelector(
+          current: state.textScale,
+          onSelected: notifier.setTextScale,
+          cs: cs,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Aplicado por cima do tamanho de fonte do sistema.',
+          style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+        ),
       ],
     );
   }
@@ -397,6 +410,40 @@ class _ThemeModeSelector extends StatelessWidget {
   }
 }
 
+// ─── Text scale selector ──────────────────────────────────────────────────────
+
+class _TextScaleSelector extends StatelessWidget {
+  const _TextScaleSelector({
+    required this.current,
+    required this.onSelected,
+    required this.cs,
+  });
+
+  final AppTextScale current;
+  final Future<void> Function(AppTextScale) onSelected;
+  final ColorScheme cs;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (int i = 0; i < AppTextScale.values.length; i++) ...[
+          Expanded(
+            child: _ModeChip(
+              icon: Icons.text_fields_rounded,
+              label: AppTextScale.values[i].label,
+              selected: current == AppTextScale.values[i],
+              onTap: () => onSelected(AppTextScale.values[i]),
+              cs: cs,
+            ),
+          ),
+          if (i < AppTextScale.values.length - 1) const SizedBox(width: 8),
+        ],
+      ],
+    );
+  }
+}
+
 class _ModeChip extends StatelessWidget {
   const _ModeChip({
     required this.icon,
@@ -438,6 +485,9 @@ class _ModeChip extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   color: fg,
                   fontSize: 12,

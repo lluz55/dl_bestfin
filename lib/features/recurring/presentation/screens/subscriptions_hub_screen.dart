@@ -5,9 +5,12 @@ import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
 import 'package:bestfin/core/utils/currency_formatter.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/recurring/presentation/providers/recurring_provider.dart';
+import 'package:bestfin/features/recurring/presentation/providers/subscription_alerts_provider.dart';
+import 'package:bestfin/features/recurring/domain/usecases/detect_subscription_changes.dart';
 import 'package:bestfin/features/recurring/presentation/widgets/recurring_card.dart';
 import 'package:bestfin/features/transactions/presentation/providers/transaction_form_modal_provider.dart';
 import 'package:bestfin/core/providers/privacy_provider.dart';
@@ -112,6 +115,9 @@ class SubscriptionsHubScreen extends ConsumerWidget {
             ),
           ),
 
+          // Aumentos de preço e cobranças duplicadas detectados
+          const SliverToBoxAdapter(child: _SubscriptionAlertsSection()),
+
           // Breakdown por categoria
           if (statsValue.hasValue &&
               statsValue.value!.breakdownByCategory.isNotEmpty)
@@ -156,8 +162,13 @@ class SubscriptionsHubScreen extends ConsumerWidget {
             loading: () => const SliverToBoxAdapter(
               child: Center(child: AppLoadingIndicator()),
             ),
-            error: (e, _) =>
-                SliverToBoxAdapter(child: Center(child: Text('Erro: $e'))),
+            error: (e, stackTrace) => SliverToBoxAdapter(
+              child: AppErrorState.compact(
+                error: e,
+                stackTrace: stackTrace,
+                onRetry: () => ref.invalidate(activeRecurringProvider),
+              ),
+            ),
             data: (rules) {
               if (rules.isEmpty) {
                 return SliverToBoxAdapter(
@@ -286,6 +297,63 @@ class _CategoryBreakdown extends StatelessWidget {
               ),
             );
           }),
+        ],
+      ),
+    );
+  }
+}
+
+class _SubscriptionAlertsSection extends ConsumerWidget {
+  const _SubscriptionAlertsSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final alerts = ref.watch(subscriptionAlertsProvider).value ?? const [];
+    if (alerts.isEmpty) return const SizedBox.shrink();
+    final cs = context.colorScheme;
+    final tt = context.textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Atenção',
+            style: tt.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final a in alerts)
+            Card(
+              color: cs.errorContainer,
+              child: ListTile(
+                leading: Icon(
+                  a.kind == SubscriptionAlertKind.priceIncrease
+                      ? Icons.trending_up_rounded
+                      : Icons.content_copy_rounded,
+                  color: cs.onErrorContainer,
+                ),
+                title: Text(
+                  a.description,
+                  style: TextStyle(color: cs.onErrorContainer),
+                ),
+                subtitle: Text(
+                  a.kind == SubscriptionAlertKind.priceIncrease
+                      ? 'Subiu de ${CurrencyFormatter.formatCents(a.previousAmount)} para ${CurrencyFormatter.formatCents(a.currentAmount)} (+${(a.changeRatio * 100).round()}%)'
+                      : 'Cobrada duas vezes: ${CurrencyFormatter.formatCents(a.currentAmount)}',
+                  style: TextStyle(color: cs.onErrorContainer),
+                ),
+                trailing: IconButton(
+                  icon: Icon(Icons.close_rounded, color: cs.onErrorContainer),
+                  tooltip: 'Dispensar',
+                  onPressed: () => ref
+                      .read(subscriptionAlertsProvider.notifier)
+                      .dismiss(a),
+                ),
+              ),
+            ),
         ],
       ),
     );

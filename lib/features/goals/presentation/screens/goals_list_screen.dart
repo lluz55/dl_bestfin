@@ -6,6 +6,7 @@ import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/core/utils/adaptive_modal.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/core/utils/currency_formatter.dart';
@@ -236,7 +237,7 @@ class _GoalsList extends ConsumerWidget {
 
     return asyncGoals.when(
       loading: () => const Center(child: AppLoadingIndicator()),
-      error: (e, _) => Center(child: Text('Erro: $e')),
+      error: (e, stack) => AppErrorState(error: e, stackTrace: stack),
       data: (goals) {
         if (goals.isEmpty) {
           return EmptyState(

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/providers/privacy_provider.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
@@ -73,20 +74,11 @@ class _CreditCardsListScreenState extends ConsumerState<CreditCardsListScreen> {
               return _buildList(cards, cs, tt);
             },
             loading: () => const Center(child: AppLoadingIndicator()),
-            error: (err, stack) => Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.error_outline_rounded, size: 48, color: cs.error),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Erro ao carregar cartões',
-                    style: tt.titleMedium?.copyWith(color: cs.error),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(err.toString(), style: tt.bodySmall),
-                ],
-              ),
+            error: (err, stack) => AppErrorState(
+              error: err,
+              stackTrace: stack,
+              title: 'Não foi possível carregar os cartões.',
+              onRetry: () => ref.invalidate(creditCardsStreamProvider),
             ),
           ),
         ),

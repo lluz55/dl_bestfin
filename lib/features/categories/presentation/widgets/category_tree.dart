@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
@@ -31,7 +32,11 @@ class CategoryTree extends ConsumerWidget {
 
     return asyncTree.when(
       loading: () => const Center(child: AppLoadingIndicator()),
-      error: (e, _) => Center(child: Text('Erro: $e')),
+      error: (e, stack) => AppErrorState(
+        error: e,
+        stackTrace: stack,
+        onRetry: () => ref.invalidate(categoriesTreeProvider),
+      ),
       data: (roots) {
         if (roots.isEmpty) {
           return const EmptyState(

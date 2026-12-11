@@ -14,6 +14,7 @@ import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/notifications/notification_service.dart';
 import 'package:bestfin/core/notifications/priority_reminder_provider.dart';
 import 'package:bestfin/core/notifications/reminder_provider.dart';
+import 'package:bestfin/core/notifications/financial_alerts_service.dart';
 import 'package:bestfin/core/theme/breakpoints.dart';
 import 'package:bestfin/core/utils/adaptive_modal.dart';
 import 'package:bestfin/core/widgets/animated_detail_panel.dart';
@@ -571,6 +572,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             if (Platform.isAndroid) const _AndroidNotificationPermissionTile(),
           ],
+          _SettingsTile(
+            icon: Icons.pie_chart_outline_rounded,
+            title: 'Alerta de orçamento',
+            subtitle: _budgetThresholdLabel(
+              ref.watch(budgetAlertThresholdProvider),
+            ),
+            cs: cs,
+            tt: tt,
+            onTap: () => _showIntOptionPicker(
+              context,
+              title: 'Avisar quando o orçamento atingir',
+              options: kBudgetAlertThresholdOptions,
+              current: ref.read(budgetAlertThresholdProvider),
+              label: _budgetThresholdLabel,
+              onSelected: (v) =>
+                  ref.read(budgetAlertThresholdProvider.notifier).set(v),
+            ),
+          ),
+          _SettingsTile(
+            icon: Icons.trending_down_rounded,
+            title: 'Alerta de saldo negativo',
+            subtitle: _lowBalanceLabel(ref.watch(lowBalanceAlertDaysProvider)),
+            cs: cs,
+            tt: tt,
+            onTap: () => _showIntOptionPicker(
+              context,
+              title: 'Avisar se o saldo projetado ficar negativo em',
+              options: kLowBalanceAlertDaysOptions,
+              current: ref.read(lowBalanceAlertDaysProvider),
+              label: _lowBalanceLabel,
+              onSelected: (v) =>
+                  ref.read(lowBalanceAlertDaysProvider.notifier).set(v),
+            ),
+          ),
         ],
       ),
       _SettingsSection(
@@ -750,6 +785,51 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     showAdaptiveModal<void>(
       context: context,
       builder: (_) => const SystemOneSettingsView(),
+    );
+  }
+
+  void _showIntOptionPicker(
+    BuildContext context, {
+    required String title,
+    required List<int> options,
+    required int current,
+    required String Function(int) label,
+    required Future<void> Function(int) onSelected,
+  }) {
+    showAdaptiveModal<void>(
+      context: context,
+      builder: (context) {
+        final cs = context.colorScheme;
+        final tt = context.textTheme;
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 16),
+              for (final option in options)
+                ListTile(
+                  title: Text(label(option)),
+                  selected: current == option,
+                  selectedColor: cs.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  onTap: () async {
+                    await onSelected(option);
+                    if (context.mounted) Navigator.pop(context);
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1181,3 +1261,9 @@ class _SettingsTile extends StatelessWidget {
     );
   }
 }
+
+String _budgetThresholdLabel(int percent) =>
+    percent == 0 ? 'Desligado' : 'Ao atingir $percent%';
+
+String _lowBalanceLabel(int days) =>
+    days == 0 ? 'Desligado' : 'Nos próximos $days dias';

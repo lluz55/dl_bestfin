@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/utils/currency_formatter.dart';
 import 'package:bestfin/core/widgets/animated_card.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/cashflow/presentation/providers/cashflow_provider.dart';
 import 'package:bestfin/core/providers/privacy_provider.dart';
@@ -48,9 +49,11 @@ class CashFlowProjectionCard extends ConsumerWidget {
               padding: EdgeInsets.symmetric(vertical: 24),
               child: Center(child: AppLoadingIndicator()),
             ),
-            error: (e, _) => Text(
-              'Sem dados disponíveis',
-              style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+            error: (e, stack) => AppErrorState.compact(
+              error: e,
+              stackTrace: stack,
+              title: 'Não foi possível carregar a projeção.',
+              onRetry: () => ref.invalidate(cashFlowProjectionProvider),
             ),
             data: (projection) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,

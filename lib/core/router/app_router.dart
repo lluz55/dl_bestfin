@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:bestfin/features/financing/presentation/screens/debt_payoff_screen.dart';
 import 'package:bestfin/core/constants/transaction_types.dart';
 import 'package:bestfin/core/shell/app_shell.dart';
 import 'package:bestfin/core/shell/detail_shell.dart';
@@ -62,6 +63,7 @@ import 'package:bestfin/features/pdf_import/presentation/screens/pdf_import_scre
 import 'package:bestfin/features/pdf_import/presentation/screens/pdf_review_screen.dart';
 import 'package:bestfin/features/budgets/presentation/screens/budgets_list_screen.dart';
 import 'package:bestfin/features/cashflow/presentation/screens/cashflow_screen.dart';
+import 'package:bestfin/features/cashflow/presentation/screens/financial_calendar_screen.dart';
 import 'package:bestfin/features/bank_import/presentation/screens/bank_import_review_screen.dart';
 import 'package:bestfin/features/bank_import/presentation/screens/bank_import_screen.dart';
 import 'package:bestfin/features/categorization_rules/presentation/screens/categorization_rules_screen.dart';
@@ -338,6 +340,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 _page(context, const CashFlowScreen()),
           ),
           GoRoute(
+            path: '/calendar',
+            pageBuilder: (context, state) =>
+                _page(context, const FinancialCalendarScreen()),
+          ),
+          GoRoute(
             path: '/backup',
             pageBuilder: (context, state) =>
                 _page(context, const BackupScreen()),
@@ -417,6 +424,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/financing/new',
             pageBuilder: (context, state) =>
                 _page(context, const FinancingFormScreen()),
+          ),
+          GoRoute(
+            path: '/financing/payoff',
+            pageBuilder: (context, state) =>
+                _page(context, const DebtPayoffScreen()),
           ),
           GoRoute(
             path: '/financing/:id',

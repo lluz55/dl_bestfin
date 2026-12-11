@@ -38,7 +38,7 @@ lib/
 | Charts | fl_chart ^1 |
 | Animações | flutter_animate ^4 + lottie ^3 |
 | Auth local | local_auth ^3 + flutter_secure_storage ^10 |
-| LLM | llama_cpp_dart (Android FFI) / llama-server HTTP (Linux) |
+| LLM | **Não embarcado no app** (removido em `c3796c3`); só a ponte opcional da CLI/TUI para um `llama-server` local (`lib/cli/llm_bridge.dart`). Ver [llm.md](../features/llm.md) |
 | Sync | dart_nostr — sync E2E AES-256-GCM serverless via relays Nostr (ver [sync.md](../features/sync.md)) |
 
 ## Regras de Camada
@@ -53,7 +53,7 @@ lib/
 | Plataforma | Status |
 |---|---|
 | Android | Primária |
-| Linux Desktop | Secundária (llama-server via Vulkan) |
+| Linux Desktop | Secundária (GUI + TUI/CLI completa; `llama-server` opcional) |
 | Web | Terciária (parcial) |
 
 # Citations

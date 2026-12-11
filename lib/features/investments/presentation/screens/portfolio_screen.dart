@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/modal_overlay_wrapper.dart';
 import 'package:bestfin/core/theme/typography.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
@@ -143,7 +144,11 @@ class PortfolioScreen extends ConsumerWidget {
               );
             },
             loading: () => Center(child: AppLoadingIndicator()),
-            error: (e, _) => Center(child: Text('Erro: $e')),
+            error: (e, stack) => AppErrorState(
+              error: e,
+              stackTrace: stack,
+              onRetry: () => ref.invalidate(investmentsStreamProvider),
+            ),
           ),
         ),
       ),

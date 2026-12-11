@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/empty_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/accounts/domain/models/account.dart';
@@ -351,8 +352,17 @@ class AccountDetailScreen extends ConsumerWidget {
                                   },
                                   loading: () =>
                                       const Center(child: AppLoadingIndicator()),
-                                  error: (err, _) =>
-                                      Center(child: Text('Erro no gráfico: $err')),
+                                  error: (err, stack) => Center(
+                                    child: AppErrorState.compact(
+                                      error: err,
+                                      stackTrace: stack,
+                                      onRetry: () => ref.invalidate(
+                                        accountBalanceEvolutionProvider(
+                                          accountId,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -469,11 +479,12 @@ class AccountDetailScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                error: (err, _) => SliverToBoxAdapter(
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 48),
-                      child: Text('Erro ao carregar transações: $err'),
+                error: (err, stack) => SliverToBoxAdapter(
+                  child: AppErrorState(
+                    error: err,
+                    stackTrace: stack,
+                    onRetry: () => ref.invalidate(
+                      accountGroupedTransactionsProvider(accountId),
                     ),
                   ),
                 ),
@@ -483,7 +494,11 @@ class AccountDetailScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: AppLoadingIndicator()),
-        error: (err, _) => Center(child: Text('Erro ao carregar conta: $err')),
+        error: (err, stack) => AppErrorState(
+          error: err,
+          stackTrace: stack,
+          onRetry: () => ref.invalidate(accountByIdProvider(accountId)),
+        ),
       ),
     );
   }

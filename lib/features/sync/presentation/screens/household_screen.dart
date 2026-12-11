@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:bestfin/core/widgets/app_button.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
@@ -57,7 +58,11 @@ class HouseholdScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: AppLoadingIndicator()),
-        error: (err, _) => Center(child: Text('Erro: $err')),
+        error: (err, stackTrace) => AppErrorState(
+          error: err,
+          stackTrace: stackTrace,
+          onRetry: () => ref.invalidate(householdsProvider),
+        ),
       ),
     );
   }

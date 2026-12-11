@@ -44,7 +44,7 @@ timestamp: 2026-12-10T00:00:00Z
 | 28 | [Lançamento Rápido com sugestões estatísticas](28-quick-transaction-entry.md) | 🔄 | 6/7 |
 | 29 | [Orçamento (multi-categorias)](29-envelope-budgeting.md) | ✅ | 26/26 |
 | 30 | [Reconciliação de Contas](30-account-reconciliation.md) | ✅ | 8/8 |
-| 31 | [Split de Transações](31-split-transactions.md) | 🔄 | 8/9 |
+| 31 | [Split de Transações](31-split-transactions.md) | ✅ | 9/9 |
 | 32 | [Projeção de Fluxo de Caixa (30/60/90 dias)](32-cashflow-projection.md) | ✅ | 8/8 |
 | 33 | [Onboarding & Tutorial Inicial](33-onboarding-tutorial.md) | ✅ | 14/14 |
 | 34 | [Padronização Visual de Botões](34-button-standardization.md) | ✅ | 12/12 |
@@ -90,6 +90,8 @@ timestamp: 2026-12-10T00:00:00Z
 | 88 | [Melhorias pós-revisão: refatoração, segurança (lote 2) e ajustes](88-melhorias-pos-revisao.md) | ✅ | 18/18 |
 | 89 | [Prioridades de compra (curto/médio/longo prazo)](89-priorities.md) | ✅ | 8/8 |
 | 90 | [Pareamento pela CLI — bestfin pair e syncd accept](90-pair-cli-syncd-accept.md) | 🔄 | 4/5 |
+| 91 | [UX de lançamento, alertas, quitação e calendário](91-ux-atalhos-alertas-quitacao-calendario.md) | 🔄 | 7/8 |
+| 92 | [Lote de UX, acessibilidade e consistência (dez/2026)](92-lote-ux-acessibilidade-consistencia.md) | 🔄 | 6/7 |
 
 **Observações:**
 * Tarefas 57–60 criadas em 2026-09-05 a partir do plano de paridade UI↔TUI: a
@@ -136,3 +138,9 @@ timestamp: 2026-12-10T00:00:00Z
 * 2026-12-10: auditoria índice × código — 30 e 32 fechadas (código presente); 15 e 23
   marcadas 🗑️ (removidas); 19 reflete o sync Nostr já entregue. A 24 foi feita sobre
   o backend Go e o sync atual é via Nostr — revisar a descrição.
+* Tarefa 92 criada em 2026-12-10 a partir da análise de melhorias: atalho morto
+  (`/ai`), `Breakpoints` documentado, `AppErrorState` compartilhado aplicado às telas,
+  `Ctrl+Enter` + resumo de validação no formulário, indicador de split (fecha a 31),
+  escala de texto in-app e docs OKF desatualizados. Falta a validação
+  (`analyze` + `test`). As decisões de APK do OCR (82, §18) e o spike de
+  colaboração (19) foram registrados nas próprias tarefas.

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/providers/privacy_provider.dart';
 import 'package:bestfin/core/theme/typography.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
@@ -507,7 +508,13 @@ class _FinancingDetailScreenState extends ConsumerState<FinancingDetailScreen>
                         );
                       },
                       loading: () => Center(child: AppLoadingIndicator()),
-                      error: (e, _) => Center(child: Text('Erro: $e')),
+                      error: (e, stack) => AppErrorState(
+                        error: e,
+                        stackTrace: stack,
+                        onRetry: () => ref.invalidate(
+                          financingInstallmentsProvider(widget.financingId),
+                        ),
+                      ),
                     ),
 
                     // Tab 2: Tabela de Amortização
@@ -647,7 +654,13 @@ class _FinancingDetailScreenState extends ConsumerState<FinancingDetailScreen>
                         );
                       },
                       loading: () => Center(child: AppLoadingIndicator()),
-                      error: (e, _) => Center(child: Text('Erro: $e')),
+                      error: (e, stack) => AppErrorState(
+                        error: e,
+                        stackTrace: stack,
+                        onRetry: () => ref.invalidate(
+                          financingInstallmentsProvider(widget.financingId),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -656,7 +669,12 @@ class _FinancingDetailScreenState extends ConsumerState<FinancingDetailScreen>
           );
         },
         loading: () => Center(child: AppLoadingIndicator()),
-        error: (e, _) => Center(child: Text('Erro: $e')),
+        error: (e, stack) => AppErrorState(
+          error: e,
+          stackTrace: stack,
+          onRetry: () =>
+              ref.invalidate(financingByIdProvider(widget.financingId)),
+        ),
       ),
     );
   }

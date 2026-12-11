@@ -3,6 +3,7 @@ import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/animated_card.dart';
 import 'package:bestfin/features/gamification/domain/models/streak.dart';
 import 'package:bestfin/features/gamification/domain/models/badge.dart';
@@ -49,7 +50,12 @@ class GamificationHubScreen extends ConsumerWidget {
               children: streaks.map((s) => _StreakCard(streak: s)).toList(),
             ),
             loading: () => const Center(child: AppLoadingIndicator()),
-            error: (e, s) => Text('Erro ao carregar sequências: $e'),
+            error: (e, s) => AppErrorState.compact(
+              error: e,
+              stackTrace: s,
+              title: 'Não foi possível carregar as sequências.',
+              onRetry: () => ref.invalidate(streaksStreamProvider),
+            ),
           ),
           const SizedBox(height: 32),
           Text(
@@ -69,7 +75,12 @@ class GamificationHubScreen extends ConsumerWidget {
               },
             ),
             loading: () => const Center(child: AppLoadingIndicator()),
-            error: (e, s) => Text('Erro ao carregar medalhas: $e'),
+            error: (e, s) => AppErrorState.compact(
+              error: e,
+              stackTrace: s,
+              title: 'Não foi possível carregar as medalhas.',
+              onRetry: () => ref.invalidate(allBadgesStreamProvider),
+            ),
           ),
         ],
       ),

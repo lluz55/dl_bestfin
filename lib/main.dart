@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:bestfin/core/router/app_router.dart';
 import 'package:bestfin/core/shell/app_banners_overlay.dart';
+import 'package:bestfin/core/shell/app_shortcuts.dart';
 import 'package:bestfin/core/theme/app_theme.dart';
 import 'package:bestfin/core/theme/custom_seed_provider.dart';
 import 'package:bestfin/core/theme/theme_provider.dart';
@@ -27,6 +28,7 @@ import 'package:bestfin/core/providers/sidebar_provider.dart';
 import 'package:bestfin/core/providers/reminders_settings_provider.dart';
 import 'package:bestfin/core/database/database_provider.dart';
 import 'package:bestfin/core/notifications/notification_service.dart';
+import 'package:bestfin/core/notifications/financial_alerts_service.dart';
 import 'package:bestfin/core/notifications/reminder_provider.dart';
 import 'package:bestfin/core/notifications/reminder_scheduler.dart';
 import 'package:bestfin/core/notifications/priority_reminder_provider.dart';
@@ -199,7 +201,10 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
           notificationsReady.then((_) async {
             final details = await notificationsPlugin
                 .getNotificationAppLaunchDetails();
-            final payload = details?.notificationResponse?.payload;
+            final response = details?.notificationResponse;
+            final payload = response == null
+                ? null
+                : notificationResponsePayload(response);
             if (details?.didNotificationLaunchApp == true && payload != null) {
               unawaited(_handleNotificationTap(payload));
             }
@@ -216,10 +221,14 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
       if (!mounted) return;
       unawaited(ref.read(reminderReconcileProvider.future));
       unawaited(ref.read(priorityReminderReconcileProvider.future));
+      // Orçamento perto do limite / saldo projetado negativo.
+      unawaited(ref.read(financialAlertsCheckProvider.future));
       unawaited(ref.read(gamificationServiceProvider).onAppStarted());
       unawaited(_startSync());
       // Arquivos recebidos por "Compartilhar para o BestFin" (Android).
       unawaited(ref.read(sharedIntakeProvider.notifier).start());
+      // Atalhos do ícone do app (Android).
+      registerAppShortcuts(ref);
     });
 
     // Checagem periódica de lembretes vencidos — mecanismo principal no
@@ -252,6 +261,14 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
       final id = payload.substring('priority:'.length);
       if (id.isEmpty || !mounted) return;
       unawaited(ref.read(appRouterProvider).push('/priorities/$id'));
+      return;
+    }
+    // Ação "Marcar como pago" do lembrete: conclui a transação sem abrir o
+    // formulário (markAsPaid já cancela o lembrete e enfileira o sync).
+    if (payload.startsWith(kMarkPaidPayloadPrefix)) {
+      final id = payload.substring(kMarkPaidPayloadPrefix.length);
+      if (id.isEmpty || !mounted) return;
+      await ref.read(transactionRepositoryProvider).markAsPaid(id);
       return;
     }
     final tx = await ref
@@ -326,6 +343,8 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
       ref.read(syncStateProvider.notifier).onAppResumed();
       // Background sync on every resume — picks up remote changes immediately.
       unawaited(ref.read(syncStateProvider.notifier).syncNow(background: true));
+      ref.invalidate(financialAlertsCheckProvider);
+      unawaited(ref.read(financialAlertsCheckProvider.future));
     }
   }
 
@@ -366,11 +385,21 @@ class _BestFinAppState extends ConsumerState<BestFinApp>
           // Os banners (sync/atualização) têm estado próprio em
           // AppBannersOverlay: mostrá-los ou ocultá-los não reconstrói este
           // MaterialApp.router.
-          builder: (context, child) => BadgeUnlockOverlay(
-            child: LockOverlay(
-              child: AppBannersOverlay(child: child ?? const SizedBox()),
-            ),
-          ),
+          builder: (context, child) {
+            final mediaQuery = MediaQuery.of(context);
+            final textScaler = effectiveTextScaler(
+              system: mediaQuery.textScaler,
+              userScale: themeState.textScale.factor,
+            );
+            return MediaQuery(
+              data: mediaQuery.copyWith(textScaler: textScaler),
+              child: BadgeUnlockOverlay(
+                child: LockOverlay(
+                  child: AppBannersOverlay(child: child ?? const SizedBox()),
+                ),
+              ),
+            );
+          },
         );
       },
     );

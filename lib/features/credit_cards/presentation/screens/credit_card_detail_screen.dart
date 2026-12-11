@@ -3,6 +3,7 @@ import 'package:bestfin/core/widgets/app_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/providers/privacy_provider.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/credit_cards/presentation/providers/credit_cards_provider.dart';
@@ -118,11 +119,11 @@ class CreditCardDetailScreen extends ConsumerWidget {
                     child: AppLoadingIndicator(),
                   ),
                 ),
-                error: (err, __) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text('Erro ao carregar faturas: $err'),
-                  ),
+                error: (err, stack) => AppErrorState.compact(
+                  error: err,
+                  stackTrace: stack,
+                  title: 'Não foi possível carregar as faturas.',
+                  onRetry: () => ref.invalidate(invoicesStreamProvider(cardId)),
                 ),
               ),
               const SizedBox(height: 48),
@@ -138,7 +139,11 @@ class CreditCardDetailScreen extends ConsumerWidget {
       error: (err, stack) => Scaffold(
         backgroundColor: cs.surface,
         appBar: const AppPageAppBar(title: ''),
-        body: Center(child: Text('Erro ao carregar detalhes do cartão: $err')),
+        body: AppErrorState(
+          error: err,
+          stackTrace: stack,
+          onRetry: () => ref.invalidate(creditCardByIdStreamProvider(cardId)),
+        ),
       ),
     );
   }

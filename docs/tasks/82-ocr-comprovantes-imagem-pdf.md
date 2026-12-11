@@ -591,3 +591,54 @@ testes da fase passando. Não começar uma fase com a anterior incompleta.
 8. Nenhum texto de comprovante aparece em log; nenhum temporário sobra no
    cache após sucesso, erro ou cancelamento.
 9. `nix develop -c flutter analyze` sem erros e a suíte de testes passando.
+
+---
+
+## 18. Decisão pendente — tamanho do APK (2026-12-10)
+
+O critério de aceitação 7 (APK universal cresce no máximo 15 MB) **não foi
+atingido**: 121,3 → 151,5 MiB (+30,2 MiB). O build passa e nada mais depende
+disso, então a tarefa fica bloqueada só nesta decisão do dono.
+
+### Por que cresceu
+
+- O ML Kit de OCR empacotado adiciona bibliotecas nativas **por arquitetura**
+  (~11 MB por ABI, segundo o comentário em `android/app/build.gradle.kts`).
+- `android/app/build.gradle.kts` **não tem bloco `splits { abi }`**, então o
+  `flutter build apk --release` gera um APK **universal** com todas as ABIs.
+- `useLegacyPackaging = true` já comprime as `.so` dentro do APK (o download
+  fica menor; o custo é espaço instalado) — não há mais ganho a tirar daí.
+
+### Opções
+
+| # | Opção | APK publicado | Custo | Contrapartida |
+|---|---|---|---|---|
+| 1 | **Manter o universal** | 151,5 MiB | zero | Download 2,6× maior que o arm64; critério 7 violado de vez |
+| 2 | **`--split-per-abi`, publicar arm64-v8a** (recomendada) | ~57,9 MiB | ajustar `scripts/release.sh` para copiar `app-arm64-v8a-release.apk` em vez de `app-release.apk` | Usuário de aparelho 32 bits instala e o app não abre; mitigação publicando **também** o universal como fallback |
+| 3 | **ML Kit não empacotado** (modelo baixado sob demanda via Play Services) | ~121 MiB | trocar a dependência e tratar "modelo indisponível" na UI | Perde "funciona offline sem Play Services"; o app é distribuído por GitHub Release, então aparelhos sem Play Services (ROMs custom) ficam sem OCR |
+| 4 | **Só publicar universal, mas avisar** | 151,5 MiB | zero | Nenhuma melhoria real; é a opção 1 com nota no release |
+
+### Recomendação
+
+**Opção 2 com fallback.** O ganho é grande (151,5 → ~57,9 MiB) e o custo é
+uma mudança pequena e reversível no `scripts/release.sh`, que hoje faz:
+
+```
+run nix develop -c flutter build apk --release
+run cp build/app/outputs/flutter-apk/app-release.apk "$APK_DIST"
+```
+
+Passaria a buildar com `--split-per-abi` e anexar **dois** artefatos ao
+release: `bestfin-vX.Y.Z-android-arm64.apk` (recomendado, ~58 MiB) e
+`bestfin-vX.Y.Z-android-universal.apk` (fallback). O critério 7 pode então ser
+reformulado para "o APK arm64 cresce no máximo 15 MB" — que é atendido com
+folga.
+
+### O que falta medir antes de decidir
+
+- [ ] Tamanho real de `app-arm64-v8a-release.apk` e `app-armeabi-v7a-release.apk`
+      com `--split-per-abi` (os 57,9 MiB citados são do arm64).
+- [ ] Confirmar que o `minSdk`/NDK do projeto continua atendendo com splits
+      (nenhuma mudança de `minSdk` deve ser necessária).
+- [ ] Se a opção 3 for considerada: verificar o comportamento em aparelho sem
+      Google Play Services e o tamanho do download do modelo.

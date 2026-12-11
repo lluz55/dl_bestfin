@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/widgets/app_page_appbar.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/theme/typography.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/investments/presentation/providers/investments_provider.dart';
@@ -458,7 +459,11 @@ class InvestmentDetailScreen extends ConsumerWidget {
           );
         },
         loading: () => Center(child: AppLoadingIndicator()),
-        error: (e, _) => Center(child: Text('Erro: $e')),
+        error: (e, stack) => AppErrorState(
+          error: e,
+          stackTrace: stack,
+          onRetry: () => ref.invalidate(investmentByIdProvider(investmentId)),
+        ),
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/utils/adaptive_modal.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/category_icon.dart';
 import 'package:bestfin/features/categories/domain/models/category.dart';
 import 'package:bestfin/features/categories/presentation/providers/categories_provider.dart';
@@ -107,7 +108,15 @@ class _CategoryPickerSheetState extends ConsumerState<_CategoryPickerSheet> {
         Flexible(
           child: asyncTree.when(
             loading: () => const Center(child: AppLoadingIndicator()),
-            error: (e, _) => Center(child: Text('Erro: $e')),
+            error: (e, stackTrace) => AppErrorState(
+              error: e,
+              stackTrace: stackTrace,
+              onRetry: widget.typeFilter != null
+                  ? () => ref.invalidate(
+                      categoriesByTypeProvider(widget.typeFilter!),
+                    )
+                  : () => ref.invalidate(categoriesTreeProvider),
+            ),
             data: (roots) {
               final items = _buildItems(roots);
 

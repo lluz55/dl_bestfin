@@ -63,7 +63,8 @@ Permite ao usuário registrar, editar, excluir e visualizar transações finance
 
 - [Contas](accounts.md) — para selecionar conta de origem/destino
 - [Categorias](categories.md) — para classificar a transação
-- [LLM](llm.md) — auto-categorização via `llmCategorizeProvider`
+- [[categorization-rules]] — regras do usuário têm precedência sobre qualquer sugestão
+- [[on-device-intelligence]] — categoria sugerida pelas palavras da descrição (Naive Bayes)
 - [Recorrências](recurring.md) — transações geradas automaticamente
 - [Cartões](credit-cards.md) — lança na fatura do cartão quando conta é do tipo crédito
 - [Gamificação](gamification.md) — atualiza streak ao criar transação
@@ -127,9 +128,22 @@ aparece aqui até o usuário confirmar (`confirmSuggestionProvider`) ou descarta
 > leitura de notificações do sistema + boot receiver), um padrão idêntico ao de
 > trojans bancários. Ver `docs/tasks/15-notifications.md`.
 
-## Integração LLM
+## Sugestão de categoria (sem LLM)
 
-O formulário oferece auto-categorização: após preencher descrição, o `llmCategorizeProvider` sugere categoria. Implementado em `presentation/providers/llm_categorize_provider.dart`.
+Não há mais auto-categorização por LLM (`llmCategorizeProvider` e
+`presentation/providers/llm_categorize_provider.dart` foram removidos em
+`c3796c3`). Hoje a categoria sugerida vem de duas fontes determinísticas:
+
+1. **Regras do usuário** ([[categorization-rules]]) — "descrição contém X →
+   categoria Y", com precedência sobre qualquer outra sugestão, aplicadas no
+   formulário, no Lançamento Rápido e nas importações.
+2. **Predição por palavras** ([[on-device-intelligence]]) — Naive Bayes
+   treinado no próprio histórico do usuário, com sinal de confiança
+   intermediária no Lançamento Rápido.
+
+> A divisão em várias categorias (`transactions.isSplit` + `transaction_splits`,
+> tarefa 31) aparece sinalizada no `TransactionTile` e no
+> `StaggeredTransactionList` pelo atributo "Dividida em categorias".
 
 # Citations
 

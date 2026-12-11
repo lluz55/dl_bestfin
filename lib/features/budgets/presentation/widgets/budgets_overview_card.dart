@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:bestfin/core/extensions/context_extensions.dart';
 import 'package:bestfin/core/utils/currency_formatter.dart';
 import 'package:bestfin/core/widgets/animated_card.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:bestfin/features/budgets/presentation/providers/budgets_provider.dart';
 
@@ -55,9 +56,11 @@ class BudgetsOverviewCard extends ConsumerWidget {
               padding: EdgeInsets.symmetric(vertical: 20),
               child: Center(child: AppLoadingIndicator()),
             ),
-            error: (e, _) => Text(
-              'Sem dados disponíveis',
-              style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+            error: (e, stack) => AppErrorState.compact(
+              error: e,
+              stackTrace: stack,
+              title: 'Não foi possível carregar o orçamento.',
+              onRetry: () => ref.invalidate(currentPeriodBudgetsProvider),
             ),
             data: (budgets) {
               if (budgets.isEmpty) {

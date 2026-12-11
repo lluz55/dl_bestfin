@@ -1,14 +1,14 @@
 ---
 type: Feature
 title: Dashboard
-description: Tela principal com widgets configuráveis, atalhos, filtros de período e insights LLM.
+description: Tela principal com widgets configuráveis, atalhos, filtros de período e insights por template (sem LLM).
 tags: [dashboard, home, widgets, insights, gráficos]
-timestamp: 2026-06-29T00:00:00Z
+timestamp: 2026-12-10T00:00:00Z
 ---
 
 ## Responsabilidade
 
-Tela inicial do app. Exibe resumo financeiro do período selecionado com widgets configuráveis pelo usuário, atalhos personalizáveis e insights gerados pelo LLM.
+Tela inicial do app. Exibe resumo financeiro do período selecionado com widgets configuráveis pelo usuário, atalhos personalizáveis e insights gerados por template (NLG determinístico, sem LLM).
 
 ## Tela Principal
 
@@ -34,7 +34,7 @@ O usuário pode reordenar/ocultar widgets via `HomeWidgetsEditSheet`. Gerenciado
 | `IncomeExpenseBar` | `widgets/income_expense_bar.dart` | Barras receita vs despesa |
 | `UpcomingBills` | `widgets/upcoming_bills.dart` | Próximas contas recorrentes |
 | `GoalsProgress` | `widgets/goals_progress.dart` | Progresso das metas |
-| `InsightCard` | `widgets/insight_card.dart` | Insight gerado pelo LLM |
+| `InsightCard` | `widgets/insight_card.dart` | Insight por template (`InsightNlgService`); sem insight, mostra dicas de gamificação |
 | `StreamsDashboardWidget` | `gamification/../streaks_dashboard_widget.dart` | Streak atual |
 | `ChartWidgetsWrapper` | `widgets/chart_widgets_wrapper.dart` | Container de gráficos |
 
@@ -69,5 +69,5 @@ Reutiliza o `TransactionTile` da tela de Transações (`transactions/presentatio
 - [Transações](transactions.md) — dados base para saldos e totais
 - [Metas](goals.md) — widget de progresso
 - [Recorrências](recurring.md) — widget de próximas contas
-- [LLM](llm.md) — `InsightCard` e narrativa gerada
+- [[on-device-intelligence]] — `InsightCard` e anomalias (sem LLM)
 - [Gamificação](gamification.md) — widget de streak

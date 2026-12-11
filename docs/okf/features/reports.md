@@ -44,11 +44,14 @@ Geração de relatórios financeiros avançados para análise de gastos, evoluç
 
 ## Funcionalidade Planejada
 
-**A4 — Narrador de Relatório** (Task 25): transforma gráficos em texto narrativo via LLM. Provider: `llm_report_narrator_provider.dart` (não implementado).
+**A4 — Narrador de Relatório** (Task 25): transformar gráficos em texto
+narrativo. A via por LLM foi descartada junto com a remoção do LLM do app
+(`c3796c3`); o que existe hoje é o `InsightNlgService` por template em
+[[on-device-intelligence]], usado no card de insights do dashboard.
 
 ## Dependências
 
 - [Transações](transactions.md) — dados base
 - [Contas](accounts.md) — patrimônio e saldos
 - [Investimentos](investments.md) — incluso no patrimônio
-- [LLM](llm.md) — narrativa planejada
+- [[on-device-intelligence]] — insights por template (sem LLM)

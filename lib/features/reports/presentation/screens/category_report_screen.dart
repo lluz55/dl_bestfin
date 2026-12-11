@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:bestfin/core/widgets/app_error_state.dart';
 import 'package:bestfin/core/widgets/loading_indicator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:bestfin/features/reports/domain/models/report_models.dart';
@@ -19,7 +20,11 @@ class CategoryReportScreen extends ConsumerWidget {
 
     return reportAsync.when(
       loading: () => const Center(child: AppLoadingIndicator()),
-      error: (e, _) => Center(child: Text('Erro: $e')),
+      error: (e, stackTrace) => AppErrorState(
+        error: e,
+        stackTrace: stackTrace,
+        onRetry: () => ref.invalidate(categoryReportProvider),
+      ),
       data: (report) {
         if (report.items.isEmpty) {
           return const _EmptyState(
