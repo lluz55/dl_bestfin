@@ -78,3 +78,6 @@ memory/
 
 # Estado local de ferramentas de agente
 .zcode/
+
+# IDs locais de workspace (furrow)
+.furrow/
